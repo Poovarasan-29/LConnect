@@ -86,9 +86,12 @@ export const getPublicUserProfile = async (viewerId, targetUserId) => {
   }
 
   const postQuery = { user: targetUserId, isAnonymous: false, group: null };
-  if (!access.isSelf) postQuery.visibility = 'public';
   const learningQuery = { user: targetUserId };
-  if (!access.isSelf) learningQuery.visibility = 'public';
+  if (!access.isSelf) {
+    const hasConnection = access.isFollowing || access.trusted;
+    postQuery.visibility = hasConnection ? { $in: ['public', 'connections'] } : 'public';
+    learningQuery.visibility = hasConnection ? { $in: ['public', 'connections'] } : 'public';
+  }
 
   const [posts, entries] = await Promise.all([
     Post.find(postQuery).sort({ createdAt: -1 }).limit(20).populate('user', 'fullName avatar').lean(),

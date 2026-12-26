@@ -262,7 +262,7 @@ export default function CommentsSection({ postId, onCountChange, highlightCommen
               </div>
             </div>
           ) : (
-            <ExpandableText text={comment.content} limit={320} className="mt-2 text-xs leading-5 text-slate-700" />
+            <ExpandableText text={comment.content} maxHeight={300} className="mt-2 text-xs leading-5 text-slate-700" />
           )}
 
           <div className="mt-2 flex items-center gap-3">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, VenetianMask } from 'lucide-react';
+import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, UserRoundCheck, VenetianMask } from 'lucide-react';
 import api from '../../services/api.js';
 import { ANONYMOUS_AVATAR, POST_TYPE_LABELS } from '../../constants/assets.js';
 import { formatDate } from '../../utils/format.js';
@@ -136,6 +136,9 @@ export default function PostCard({
               {post.visibility === 'private' && (
                 <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Only me</span>
               )}
+              {post.visibility === 'connections' && (
+                <span className="inline-flex items-center gap-1"><UserRoundCheck className="h-3 w-3" /> Followers &amp; following</span>
+              )}
             </div>
           </div>
           {preview && canOpenProfile && <ProfilePopover user={post.author} onClose={() => setPreview(false)} />}
@@ -174,10 +177,11 @@ export default function PostCard({
               <VenetianMask className="h-4 w-4" />
               {editMask ? 'Name hidden' : 'Show my name'}
             </button>
-            <button type="button" onClick={() => setEditVisibility((v) => (v === 'public' ? 'private' : 'public'))} className="btn-secondary !py-1.5 !text-xs">
-              {editVisibility === 'public' ? <Globe className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-              {editVisibility === 'public' ? 'Everyone' : 'Only me'}
-            </button>
+            <select value={editVisibility} onChange={(e) => setEditVisibility(e.target.value)} className="btn-secondary !py-1.5 !text-xs">
+              <option value="public">Everyone</option>
+              <option value="connections">Followers &amp; following</option>
+              <option value="private">Only me</option>
+            </select>
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={cancelEdit} className="btn-secondary !py-1.5 !text-xs">Cancel</button>
               <button type="button" onClick={save} disabled={editContent.trim().length < 5} className="btn-primary !py-1.5 !text-xs">Save</button>
@@ -185,7 +189,7 @@ export default function PostCard({
           </div>
         </div>
       ) : (
-        <ExpandableText text={post.content} limit={480} className="mt-4 text-sm leading-6 text-slate-800" />
+        <ExpandableText text={post.content} maxHeight={360} className="mt-4 text-sm leading-6 text-slate-800" />
       )}
 
       {post.externalUrl && (
@@ -225,7 +229,7 @@ export default function PostCard({
         />
       )}
 
-      <ReactorsModal open={showReactors} postId={post.id} onClose={() => setShowReactors(false)} />
+      <ReactorsModal open={showReactors} postId={post.id} initialSummary={summary} onClose={() => setShowReactors(false)} />
       <ReportModal isOpen={report} endpoint={`/posts/${post.id}/report`} title="Report post" onClose={() => setReport(false)} />
       <ConfirmDialog
         open={confirmDelete}

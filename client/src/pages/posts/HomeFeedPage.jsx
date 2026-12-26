@@ -175,9 +175,8 @@ export default function HomeFeedPage() {
 
         {focusPost && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-700">
-              <span>Showing the post from your notification</span>
-              <button type="button" onClick={clearFocus} className="font-semibold">Back to feed</button>
+            <div className="flex justify-end">
+              <button type="button" onClick={clearFocus} className="text-xs font-semibold text-brand-700">Back to feed</button>
             </div>
             <PostCard
               post={focusPost}

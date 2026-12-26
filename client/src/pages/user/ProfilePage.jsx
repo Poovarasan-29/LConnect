@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ExternalLink, Globe, Link2, Lock, Pencil, UserCheck, UserPlus } from 'lucide-react';
+import { ExternalLink, Globe, Link2, Lock, MoreHorizontal, Pencil, UserCheck, UserPlus } from 'lucide-react';
 import api from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { DEFAULT_AVATARS } from '../../constants/assets.js';
@@ -21,6 +21,7 @@ export default function ProfilePage() {
   const [tab, setTab] = useState('posts');
   const [loading, setLoading] = useState(true);
   const [editMode, setEditMode] = useState(false);
+  const [profileMenu, setProfileMenu] = useState(false);
   const [saving, setSaving] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [connections, setConnections] = useState('');
@@ -159,9 +160,22 @@ export default function ProfilePage() {
               <Link2 className="h-3.5 w-3.5" />Share
             </button>
             {isSelf ? (
-              <button type="button" onClick={() => setEditMode((v) => !v)} className="btn-secondary !py-2 !px-3 !text-xs">
-                <Pencil className="h-3.5 w-3.5" />{editMode ? 'Close' : 'Edit profile'}
-              </button>
+              <div className="relative">
+                <button type="button" onClick={() => setProfileMenu((v) => !v)} aria-label="Profile options" className="btn-secondary !py-2 !px-3">
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+                {profileMenu && (
+                  <div className="absolute right-0 top-full z-20 mt-2 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => { setEditMode((v) => !v); setProfileMenu(false); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />{editMode ? 'Close editor' : 'Edit profile'}
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <button
                 type="button"

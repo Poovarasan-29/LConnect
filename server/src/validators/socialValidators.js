@@ -37,7 +37,7 @@ export const createPostValidator = [
     .isArray({ max: 8 })
     .withMessage('You can add up to 8 hashtags.'),
   body('isAnonymous').optional().isBoolean().withMessage('isAnonymous must be a boolean.'),
-  body('visibility').optional().isIn(['public', 'private']).withMessage('Visibility must be public or private.'),
+  body('visibility').optional().isIn(['public', 'connections', 'private']).withMessage('Select a valid visibility.'),
 ];
 
 export const updatePostValidator = [
@@ -60,7 +60,7 @@ export const updatePostValidator = [
     }),
   body('hashtags').optional().isArray({ max: 8 }),
   body('isAnonymous').optional().isBoolean(),
-  body('visibility').optional().isIn(['public', 'private']).withMessage('Visibility must be public or private.'),
+  body('visibility').optional().isIn(['public', 'connections', 'private']).withMessage('Select a valid visibility.'),
 ];
 
 export const listPostsValidator = [

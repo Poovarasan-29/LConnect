@@ -102,20 +102,20 @@ export default function UserLayout() {
             <span className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
 
             <div className="relative flex shrink-0 items-center" ref={menuRef}>
-              <Link to="/lc/profile" className="shrink-0" aria-label="My profile">
-                <img src={user?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-8 w-8 rounded-full" />
-              </Link>
               <button
                 type="button"
                 onClick={() => setMenu((v) => !v)}
-                aria-label="More options"
+                aria-label="Open profile menu"
                 aria-expanded={menu}
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                className="rounded-full p-0.5 hover:ring-2 hover:ring-slate-200"
               >
-                <MoreHorizontal className="h-5 w-5" />
+                <img src={user?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-8 w-8 rounded-full" />
               </button>
               {menu && (
                 <div className="absolute right-0 top-full z-40 mt-2 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                  <Link to="/lc/profile" onClick={() => setMenu(false)} className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+                    <img src={user?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-4 w-4 rounded-full" />Profile
+                  </Link>
                   <button
                     type="button"
                     onClick={() => { setMenu(false); setSettings(true); }}

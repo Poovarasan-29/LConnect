@@ -14,7 +14,7 @@ export const LEARNING_CATEGORIES = Object.freeze([
   'Other',
 ]);
 
-export const LEARNING_VISIBILITY = Object.freeze(['private', 'public']);
+export const LEARNING_VISIBILITY = Object.freeze(['private', 'connections', 'public']);
 
 const isSafeHttpUrl = (value) => {
   try {

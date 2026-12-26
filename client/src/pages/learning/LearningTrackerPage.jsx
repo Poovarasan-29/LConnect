@@ -132,7 +132,8 @@ export default function LearningTrackerPage() {
             <select value={filters.visibility} onChange={(e) => { setFilters((p) => ({ ...p, visibility: e.target.value })); setPage(1); }} className="input-field !w-auto !py-2 text-xs">
               <option value="">Everything</option>
               <option value="private">Only me</option>
-              <option value="public">Shared</option>
+              <option value="connections">Followers &amp; following</option>
+              <option value="public">Everyone</option>
             </select>
           </div>
 
@@ -155,7 +156,7 @@ export default function LearningTrackerPage() {
                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">{entry.category}</span>
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                          {entry.visibility === 'public' ? <><Globe className="h-3 w-3 text-emerald-600" />Shared</> : <><Lock className="h-3 w-3 text-slate-500" />Only me</>}
+                          {entry.visibility === 'public' ? <><Globe className="h-3 w-3 text-emerald-600" />Everyone</> : entry.visibility === 'connections' ? <>Followers &amp; following</> : <><Lock className="h-3 w-3 text-slate-500" />Only me</>}
                         </span>
                         <span className="text-xs text-slate-400">{formatDate(entry.learningDate)}</span>
                         {entry.timeSpentMinutes && (
@@ -185,7 +186,7 @@ export default function LearningTrackerPage() {
                     </div>
                   </div>
 
-                  <ExpandableText text={entry.description} limit={420} className="mt-2.5 text-sm leading-relaxed text-slate-700" />
+                  <ExpandableText text={entry.description} maxHeight={360} className="mt-2.5 text-sm leading-relaxed text-slate-700" />
 
                   {entry.keyTakeaways && (
                     <div className="mt-3 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">

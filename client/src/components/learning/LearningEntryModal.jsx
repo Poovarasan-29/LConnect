@@ -295,10 +295,11 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <span className="block text-sm font-medium text-slate-700 mb-2">Visibility</span>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { value: 'private', label: 'Private', desc: 'Only visible to you', icon: Lock },
-                { value: 'public', label: 'Public', desc: 'Shown on your profile', icon: Globe },
+                { value: 'private', label: 'Only me', desc: 'Only visible to you', icon: Lock },
+                { value: 'connections', label: 'Connections', desc: 'Followers and following', icon: Globe },
+                { value: 'public', label: 'Everyone', desc: 'Shown to all learners', icon: Globe },
               ].map(({ value, label, desc, icon: Icon }) => {
                 const active = values.visibility === value;
                 return (

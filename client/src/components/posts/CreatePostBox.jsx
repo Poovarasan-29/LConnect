@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Globe, Link2, Lock, Send, VenetianMask } from 'lucide-react';
+import { Send, VenetianMask } from 'lucide-react';
 import api from '../../services/api.js';
 import { POST_TYPE_LABELS } from '../../constants/assets.js';
 import LoadingButton from '../common/LoadingButton.jsx';
@@ -12,11 +12,10 @@ export default function CreatePostBox({
   const lock = useRef(false);
   const [content, setContent] = useState('');
   const [postType, setPostType] = useState('learning_update');
-  const [externalUrl, setExternalUrl] = useState('');
   const [hashtagsInput, setHashtagsInput] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [visibility, setVisibility] = useState('public');
-  const [extras, setExtras] = useState(false);
+  const [showTags, setShowTags] = useState(false);
   const [focused, setFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -34,16 +33,14 @@ export default function CreatePostBox({
       const res = await api.post(endpoint, {
         content: content.trim(),
         postType,
-        externalUrl: externalUrl.trim(),
         hashtags: hashtagsInput.split(/[,\s]+/).map((v) => v.replace(/^#+/, '')).filter(Boolean).slice(0, 8),
         isAnonymous,
         visibility,
       });
       setContent('');
-      setExternalUrl('');
       setHashtagsInput('');
       setIsAnonymous(false);
-      setExtras(false);
+      setShowTags(false);
       onCreated?.(res.data?.data?.post);
     } catch (err) {
       setError(err.friendlyMessage || 'Could not publish post.');
@@ -82,11 +79,8 @@ export default function CreatePostBox({
         )}
       </div>
 
-      {extras && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input type="url" value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} placeholder="Link (https://...)" className="input-field !py-2 text-xs" />
-          <input value={hashtagsInput} onChange={(e) => setHashtagsInput(e.target.value)} placeholder="Tags: java, react" className="input-field !py-2 text-xs" />
-        </div>
+      {showTags && (
+        <input value={hashtagsInput} onChange={(e) => setHashtagsInput(e.target.value)} placeholder="Tags: java, react" className="input-field !py-2 text-xs" />
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -94,14 +88,19 @@ export default function CreatePostBox({
           {Object.entries(POST_TYPE_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
         </select>
 
-        <button type="button" onClick={() => setVisibility((v) => (v === 'public' ? 'private' : 'public'))} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">
-          {visibility === 'public' ? <Globe className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-          {visibility === 'public' ? 'Everyone' : 'Only me'}
-        </button>
+        <select
+          value={visibility}
+          onChange={(e) => setVisibility(e.target.value)}
+          aria-label="Post visibility"
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"
+        >
+          <option value="public">Everyone</option>
+          <option value="connections">Followers &amp; following</option>
+          <option value="private">Only me</option>
+        </select>
 
-        <button type="button" onClick={() => setExtras((v) => !v)} className="inline-flex items-center gap-1 rounded-xl px-2 py-2 text-xs text-slate-500 hover:bg-slate-100">
-          <Link2 className="h-4 w-4" />
-          <span className="hidden sm:inline">Link and tags</span>
+        <button type="button" onClick={() => setShowTags((v) => !v)} className="rounded-xl px-2 py-2 text-xs text-slate-500 hover:bg-slate-100">
+          Tags
         </button>
 
         <span className="ml-auto flex items-center gap-3">

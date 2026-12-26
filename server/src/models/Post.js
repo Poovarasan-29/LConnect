@@ -14,7 +14,7 @@ const postSchema = new mongoose.Schema({
   externalUrl: { type: String, trim: true, maxlength: 400, default: '', validate: { validator: isSafeHttpUrl, message: 'External URL must be a valid http(s) URL.' } },
   hashtags: { type: [String], default: [] },
   isAnonymous: { type: Boolean, default: false, index: true },
-  visibility: { type: String, enum: ['public', 'private'], default: 'public', index: true },
+  visibility: { type: String, enum: ['public', 'connections', 'private'], default: 'public', index: true },
   likeCount: { type: Number, default: 0, min: 0 },
   commentCount: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });

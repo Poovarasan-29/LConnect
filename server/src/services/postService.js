@@ -32,7 +32,8 @@ const serializePosts = async (posts, viewerId) => {
 };
 
 export const createPost = async (userId, payload, { groupId = null } = {}) => {
-  const post = await Post.create({ user: userId, group: groupId, content: payload.content.trim(), postType: payload.postType || 'learning_update', externalUrl: (payload.externalUrl || '').trim(), hashtags: normalizeHashtags(payload.hashtags), isAnonymous: Boolean(payload.isAnonymous), visibility: payload.visibility === 'private' ? 'private' : 'public' });
+  const visibility = ['private', 'connections'].includes(payload.visibility) ? payload.visibility : 'public';
+  const post = await Post.create({ user: userId, group: groupId, content: payload.content.trim(), postType: payload.postType || 'learning_update', externalUrl: '', hashtags: normalizeHashtags(payload.hashtags), isAnonymous: Boolean(payload.isAnonymous), visibility });
   await post.populate('user', 'fullName avatar');
   return serializePublicPost(post, { viewerId: userId });
 };
@@ -50,7 +51,9 @@ export const createPostFromLearningEntry = async (userId, entryId, { isAnonymous
 };
 
 export const listFeedPosts = async (viewerId, { filter = 'latest', page = 1, limit = 10, hashtag = '', search = '', groupId = null }) => {
-  const query = { group: groupId || null, $or: [{ visibility: 'public' }, { user: viewerId }] };
+  const connections = await Follow.find({ $or: [{ follower: viewerId }, { following: viewerId }] }).select('follower following').lean();
+  const connectionIds = [...new Set(connections.flatMap((item) => [String(item.follower), String(item.following)]).filter((id) => id !== String(viewerId)))];
+  const query = { group: groupId || null, $or: [{ visibility: 'public' }, { visibility: 'connections', user: { $in: connectionIds } }, { user: viewerId }] };
   if (hashtag) query.hashtags = hashtag.trim().replace(/^#+/, '').toLowerCase();
   if (search) query.content = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
   if (filter === 'following') {
@@ -70,7 +73,18 @@ export const listMyPosts = async (userId, { page = 1, limit = 10, anonymousOnly 
 
 export const getPostById = async (viewerId, postId) => {
   const post = await Post.findById(postId).populate('user', 'fullName avatar').lean();
-  if (!post || (post.visibility === 'private' && String(post.user?._id) !== String(viewerId))) throw new AppError('Post not found.', 404, null, 'NOT_FOUND');
+  if (!post) throw new AppError('Post not found.', 404, null, 'NOT_FOUND');
+  const ownerId = post.user?._id || post.user;
+  const isOwner = String(ownerId) === String(viewerId);
+  const canViewConnections = post.visibility === 'connections' && await Follow.exists({
+    $or: [
+      { follower: viewerId, following: ownerId },
+      { follower: ownerId, following: viewerId },
+    ],
+  });
+  if ((post.visibility === 'private' && !isOwner) || (post.visibility === 'connections' && !isOwner && !canViewConnections)) {
+    throw new AppError('Post not found.', 404, null, 'NOT_FOUND');
+  }
   return (await serializePosts([post], viewerId))[0];
 };
 
