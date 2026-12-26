@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Globe, Lock, ShieldCheck, Users, UserCog, X } from 'lucide-react';
+import { ArrowLeft, Check, Globe, Lock, Settings, ShieldCheck, Users, UserCog, X } from 'lucide-react';
 import api from '../../services/api.js';
+import { DEFAULT_GROUP_COVERS } from '../../constants/assets.js';
 import { clearCached } from '../../services/queryCache.js';
 import CreatePostBox from '../../components/posts/CreatePostBox.jsx';
 import PostCard from '../../components/posts/PostCard.jsx';
@@ -12,6 +13,19 @@ import UserChip from '../../components/user/UserChip.jsx';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 
 const ROLE_LABEL = { admin: 'Owner', moderator: 'Moderator', member: 'Member' };
+const GROUP_CATEGORIES = [
+  'MERN Stack', 'Java Programming', 'DevOps Community', 'Artificial Intelligence',
+  'Data Structures & Algorithms', 'Competitive Programming', 'System Design',
+  'Cybersecurity', 'Web Development', 'General Learning',
+];
+
+const groupForm = (group) => ({
+  name: group.name,
+  description: group.description,
+  category: group.category,
+  coverImage: group.coverImage || DEFAULT_GROUP_COVERS[0].path,
+  visibility: group.visibility,
+});
 
 export default function GroupDetailPage() {
   const { id } = useParams();
@@ -25,6 +39,9 @@ export default function GroupDetailPage() {
   const [ownerExit, setOwnerExit] = useState(null);
   const [successor, setSuccessor] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsForm, setSettingsForm] = useState(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const lock = useRef(false);
 
   useDocumentTitle(details?.group?.name || 'Group');
@@ -114,6 +131,36 @@ export default function GroupDetailPage() {
     }
   };
 
+  const openSettings = () => {
+    setSettingsForm(groupForm(details.group));
+    setError('');
+    setShowSettings(true);
+  };
+
+  const saveSettings = async (event) => {
+    event.preventDefault();
+    if (lock.current || !settingsForm) return;
+    lock.current = true;
+    setSavingSettings(true);
+    setError('');
+    try {
+      const res = await api.put(`/groups/${id}`, {
+        ...settingsForm,
+        name: settingsForm.name.trim(),
+        description: settingsForm.description.trim(),
+      });
+      const updated = res.data?.data?.group;
+      if (updated) setDetails((current) => ({ ...current, group: updated }));
+      clearCached('groups:');
+      setShowSettings(false);
+    } catch (err) {
+      setError(err.friendlyMessage || 'Could not update the group settings.');
+    } finally {
+      lock.current = false;
+      setSavingSettings(false);
+    }
+  };
+
   if (loading) return <div className="card p-10 text-center text-sm text-slate-500">Loading group...</div>;
   if (!details?.group) return <div className="card p-10 text-center text-sm text-slate-500">{error || 'Group not found.'}</div>;
 
@@ -151,7 +198,12 @@ export default function GroupDetailPage() {
             <p className="mt-1.5 max-w-2xl text-sm text-slate-600">{group.description}</p>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {isManager && (
+              <button type="button" onClick={openSettings} className="btn-secondary !py-2 !px-4 !text-xs">
+                <Settings className="h-3.5 w-3.5" />Group settings
+              </button>
+            )}
             {isMember ? (
               <LoadingButton onClick={() => setConfirmLeave(true)} loading={busy} loadingText="Working..." className="btn-secondary !py-2 !px-4 !text-xs">
                 Leave group
@@ -239,6 +291,58 @@ export default function GroupDetailPage() {
           </div>
         </aside>
       </div>
+
+      <Modal open={showSettings} title="Group settings" description="Update how this group appears and who can join." size="lg" onClose={() => !savingSettings && setShowSettings(false)}>
+        {settingsForm && (
+          <form onSubmit={saveSettings} className="space-y-4">
+            {error && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{error}</p>}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">Group name *</label>
+              <input type="text" maxLength={80} value={settingsForm.name} onChange={(e) => setSettingsForm((current) => ({ ...current, name: e.target.value }))} disabled={savingSettings} className="input-field" />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Topic *</label>
+                <select value={settingsForm.category} onChange={(e) => setSettingsForm((current) => ({ ...current, category: e.target.value }))} disabled={savingSettings} className="input-field">
+                  {GROUP_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Who can join</label>
+                <select value={settingsForm.visibility} onChange={(e) => setSettingsForm((current) => ({ ...current, visibility: e.target.value }))} disabled={savingSettings || !isOwner} className="input-field">
+                  <option value="public">Anyone can join</option>
+                  <option value="private">Owner or moderator approves</option>
+                </select>
+                {!isOwner && <p className="mt-1 text-[11px] text-slate-500">Only the group owner can change this setting.</p>}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">Description *</label>
+              <textarea rows={4} maxLength={800} value={settingsForm.description} onChange={(e) => setSettingsForm((current) => ({ ...current, description: e.target.value }))} disabled={savingSettings} className="input-field resize-y" />
+              <p className="mt-1 text-right text-[11px] text-slate-400">{settingsForm.description.length}/800</p>
+            </div>
+
+            <div>
+              <span className="mb-2 block text-xs font-semibold text-slate-700">Cover picture</span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {DEFAULT_GROUP_COVERS.map((cover) => (
+                  <button key={cover.id} type="button" onClick={() => setSettingsForm((current) => ({ ...current, coverImage: cover.path }))} disabled={savingSettings} className={`overflow-hidden rounded-xl border-2 transition ${settingsForm.coverImage === cover.path ? 'border-brand-600' : 'border-transparent opacity-80 hover:opacity-100'}`}>
+                    <img src={cover.path} alt={cover.label} className="h-16 w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setShowSettings(false)} disabled={savingSettings} className="btn-secondary !py-2 !text-xs">Cancel</button>
+              <LoadingButton type="submit" loading={savingSettings} loadingText="Saving..." disabled={settingsForm.name.trim().length < 3 || settingsForm.description.trim().length < 10} className="btn-primary !py-2 !text-xs">Save changes</LoadingButton>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       <Modal
         open={showMembers}

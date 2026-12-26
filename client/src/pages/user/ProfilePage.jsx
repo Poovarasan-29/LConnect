@@ -10,6 +10,7 @@ import LoadingButton from '../../components/common/LoadingButton.jsx';
 import ExpandableText from '../../components/common/ExpandableText.jsx';
 import ConnectionsModal from '../../components/user/ConnectionsModal.jsx';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import useOutsideClick from '../../hooks/useOutsideClick.js';
 
 export default function ProfilePage() {
   const { id } = useParams();
@@ -27,6 +28,7 @@ export default function ProfilePage() {
   const [connections, setConnections] = useState('');
   const [message, setMessage] = useState('');
   const lock = useRef(false);
+  const profileMenuRef = useOutsideClick(() => setProfileMenu(false), profileMenu);
 
   const [values, setValues] = useState({
     fullName: '', bio: '', skillsText: '', interestsText: '', githubUrl: '', linkedinUrl: '', avatar: '/avatars/avatar-1.svg',
@@ -156,27 +158,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex shrink-0 flex-wrap gap-2">
-            <button type="button" onClick={shareProfile} className="btn-secondary !py-2 !px-3 !text-xs">
-              <Link2 className="h-3.5 w-3.5" />Share
-            </button>
-            {isSelf ? (
-              <div className="relative">
-                <button type="button" onClick={() => setProfileMenu((v) => !v)} aria-label="Profile options" className="btn-secondary !py-2 !px-3">
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
-                {profileMenu && (
-                  <div className="absolute right-0 top-full z-20 mt-2 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-                    <button
-                      type="button"
-                      onClick={() => { setEditMode((v) => !v); setProfileMenu(false); }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />{editMode ? 'Close editor' : 'Edit profile'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
+            {!isSelf && (
               <button
                 type="button"
                 disabled={followBusy}
@@ -187,6 +169,37 @@ export default function ProfilePage() {
                 {isFollowing ? 'Following' : 'Follow'}
               </button>
             )}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenu((value) => !value)}
+                aria-label="Profile options"
+                aria-expanded={profileMenu}
+                className="btn-secondary !py-2 !px-3"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+              {profileMenu && (
+                <div className="absolute right-0 top-full z-20 mt-2 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => { setProfileMenu(false); shareProfile(); }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />Share profile
+                  </button>
+                  {isSelf && !editMode && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditMode(true); setProfileMenu(false); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />Edit profile
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

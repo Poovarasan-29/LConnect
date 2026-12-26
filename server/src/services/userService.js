@@ -29,13 +29,35 @@ export const searchUsers = async (viewerId, { search = '', page = 1, limit = 12 
     User.countDocuments(filter),
   ]);
 
-  const follows = await Follow.find({ follower: viewerId, following: { $in: users.map((u) => u._id) } })
-    .select('following')
-    .lean();
-  const followingSet = new Set(follows.map((f) => String(f.following)));
+  const userIds = users.map((user) => user._id);
+  const [viewerFollows, followerCounts, followingCounts] = userIds.length
+    ? await Promise.all([
+      Follow.find({ follower: viewerId, following: { $in: userIds } }).select('following').lean(),
+      Follow.aggregate([
+        { $match: { following: { $in: userIds } } },
+        { $group: { _id: '$following', count: { $sum: 1 } } },
+      ]),
+      Follow.aggregate([
+        { $match: { follower: { $in: userIds } } },
+        { $group: { _id: '$follower', count: { $sum: 1 } } },
+      ]),
+    ])
+    : [[], [], []];
+  const followingSet = new Set(viewerFollows.map((follow) => String(follow.following)));
+  const followersByUser = new Map(followerCounts.map((item) => [String(item._id), item.count]));
+  const followingByUser = new Map(followingCounts.map((item) => [String(item._id), item.count]));
 
   return {
-    items: users.map((u) => ({ ...serializePublicUser(u), isFollowing: followingSet.has(String(u._id)), isSelf: false })),
+    items: users.map((user) => {
+      const id = String(user._id);
+      return {
+        ...serializePublicUser(user),
+        isFollowing: followingSet.has(id),
+        followersCount: followersByUser.get(id) || 0,
+        followingCount: followingByUser.get(id) || 0,
+        isSelf: false,
+      };
+    }),
     meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   };
 };
