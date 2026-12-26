@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import useOutsideClick from '../../hooks/useOutsideClick.js';
 
@@ -26,7 +27,7 @@ export default function Modal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
       <div ref={ref} role="dialog" aria-modal="true" className={`card w-full ${SIZES[size] || SIZES.md} max-h-[88vh] overflow-y-auto p-0 shadow-2xl ${panelClassName}`}>
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
@@ -41,6 +42,7 @@ export default function Modal({
         <div className={`px-5 py-4 ${contentClassName}`}>{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
