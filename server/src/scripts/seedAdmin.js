@@ -11,9 +11,10 @@ const seedAdmin = async () => {
   const email = (process.env.SEED_ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD || '';
 
-  if (!email || !password || password.length < 8 || password.length > 16) {
+  const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~])[A-Za-z\d!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~]{8,16}$/;
+  if (!email || !passwordPattern.test(password)) {
     throw new Error(
-      'Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (8–16 characters) in server/.env before running seed:admin.'
+      'Set SEED_ADMIN_EMAIL and a SEED_ADMIN_PASSWORD containing 8–16 characters, a letter, a number, and a special character.'
     );
   }
 

@@ -1,19 +1,16 @@
 import { body } from 'express-validator';
+import { PASSWORD_POLICY } from '../constants/index.js';
 
 const passwordRules = (field = 'password') =>
   body(field)
     .isString()
     .withMessage('Password must be text.')
-    .isLength({ min: 8, max: 16 })
-    .withMessage('Password must be between 8 and 16 characters.');
+    .isLength({ min: PASSWORD_POLICY.MIN_LENGTH, max: PASSWORD_POLICY.MAX_LENGTH })
+    .withMessage('Password must be between 8 and 16 characters.')
+    .matches(PASSWORD_POLICY.PATTERN)
+    .withMessage(PASSWORD_POLICY.MESSAGE);
 
-export const signupValidator = [
-  body('fullName')
-    .trim()
-    .notEmpty()
-    .withMessage('Full name is required.')
-    .isLength({ min: 2, max: 80 })
-    .withMessage('Full name must be between 2 and 80 characters.'),
+const emailRules = () =>
   body('email')
     .trim()
     .toLowerCase()
@@ -22,7 +19,16 @@ export const signupValidator = [
     .isEmail()
     .withMessage('Please provide a valid email address.')
     .isLength({ max: 120 })
-    .withMessage('Email address cannot exceed 120 characters.'),
+    .withMessage('Email address cannot exceed 120 characters.');
+
+export const signupValidator = [
+  body('fullName')
+    .trim()
+    .notEmpty()
+    .withMessage('Full name is required.')
+    .isLength({ min: 2, max: 80 })
+    .withMessage('Full name must be between 2 and 80 characters.'),
+  emailRules(),
   passwordRules('password'),
   body('confirmPassword')
     .isString()
@@ -33,6 +39,10 @@ export const signupValidator = [
       }
       return true;
     }),
+  body('otp')
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('Enter the 6-digit verification code sent to your email.'),
   body('acceptedTerms')
     .custom((value) => value === true || value === 'true')
     .withMessage('You must accept the Terms and Conditions, Privacy Policy, and Community Guidelines.'),
@@ -56,15 +66,9 @@ export const loginValidator = [
     .withMessage('Invalid login portal.'),
 ];
 
-export const forgotPasswordValidator = [
-  body('email')
-    .trim()
-    .toLowerCase()
-    .notEmpty()
-    .withMessage('Email address is required.')
-    .isEmail()
-    .withMessage('Please provide a valid email address.'),
-];
+export const sendSignupOtpValidator = [emailRules()];
+
+export const forgotPasswordValidator = [emailRules()];
 
 export const resetPasswordValidator = [
   body('token')

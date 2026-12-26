@@ -51,6 +51,15 @@ export const ANONYMOUS_AUTHOR = Object.freeze({
   avatar: '/avatars/anonymous.svg',
 });
 
+export const PASSWORD_POLICY = Object.freeze({
+  MIN_LENGTH: 8,
+  MAX_LENGTH: 16,
+  // ASCII letters, numbers, and these non-whitespace special characters only.
+  PATTERN: /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~])[A-Za-z\d!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~]{8,16}$/,
+  MESSAGE:
+    'Password must be 8–16 characters and include at least one letter, one number, and one allowed special character.',
+});
+
 export const COOKIE_NAMES = Object.freeze({
   AUTH_TOKEN: 'lconnect_token',
   CSRF_TOKEN: 'lconnect_csrf',

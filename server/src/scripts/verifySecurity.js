@@ -15,6 +15,8 @@ import { serializeNotification } from '../serializers/notificationSerializer.js'
 // Import all 12 models to ensure zero schema errors and zero duplicate index warnings.
 import '../models/User.js';
 import '../models/PasswordResetToken.js';
+import '../models/EmailVerificationOtp.js';
+import { PASSWORD_POLICY } from '../constants/index.js';
 import '../models/AdminAuditLog.js';
 import '../models/LearningEntry.js';
 import '../models/Post.js';
@@ -62,6 +64,14 @@ const runTests = async () => {
     assert.equal(h1, h2);
     assert.notEqual(h1, raw);
     assert.equal(h1.length, 64);
+  });
+
+  check('password policy requires letters, numbers, allowed special characters, and valid length', () => {
+    assert.equal(PASSWORD_POLICY.PATTERN.test('Learn123!'), true);
+    assert.equal(PASSWORD_POLICY.PATTERN.test('12345678!'), false);
+    assert.equal(PASSWORD_POLICY.PATTERN.test('Password!'), false);
+    assert.equal(PASSWORD_POLICY.PATTERN.test('Learn123'), false);
+    assert.equal(PASSWORD_POLICY.PATTERN.test('Learn 123!'), false);
   });
 
   console.log('\n[2/5] Learning Tracker Streak & Stats Engine');

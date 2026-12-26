@@ -6,6 +6,8 @@ import PasswordInput from '../../components/auth/PasswordInput.jsx';
 import PasswordRules from '../../components/auth/PasswordRules.jsx';
 import LoadingButton from '../../components/common/LoadingButton.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import api from '../../services/api.js';
+import { getPasswordError } from '../../utils/password.js';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,14 +23,16 @@ const validateSignup = (values) => {
   if (!normalizedEmail) errors.email = 'Email address is required.';
   else if (!emailRegex.test(normalizedEmail)) errors.email = 'Enter a valid email address.';
 
-  if (!values.password) errors.password = 'Password is required.';
-  else if (values.password.length < 8 || values.password.length > 16) {
-    errors.password = 'Password must be between 8 and 16 characters.';
-  }
+  errors.password = getPasswordError(values.password);
+  if (!errors.password) delete errors.password;
 
   if (!values.confirmPassword) errors.confirmPassword = 'Confirm your password.';
   else if (values.confirmPassword !== values.password) {
     errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  if (!/^\d{6}$/.test(values.otp)) {
+    errors.otp = 'Enter the 6-digit verification code sent to your email.';
   }
 
   if (!values.acceptedTerms) {
@@ -48,9 +52,12 @@ export default function SignupPage() {
     email: '',
     password: '',
     confirmPassword: '',
+    otp: '',
     acceptedTerms: false,
   });
   const [touched, setTouched] = useState({});
+  const [otpSent, setOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [serverErrors, setServerErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -73,6 +80,26 @@ export default function SignupPage() {
     setTouched((prev) => ({ ...prev, [name]: true }));
   };
 
+  const handleSendOtp = async () => {
+    const normalizedEmail = values.email.trim().toLowerCase();
+    setTouched((prev) => ({ ...prev, email: true }));
+    if (!normalizedEmail || !emailRegex.test(normalizedEmail) || sendingOtp) return;
+
+    setSendingOtp(true);
+    setFormError('');
+    setServerErrors((prev) => ({ ...prev, email: '', otp: '' }));
+    try {
+      await api.post('/auth/signup/send-otp', { email: normalizedEmail });
+      setOtpSent(true);
+      setValues((prev) => ({ ...prev, otp: '' }));
+      toast.success('Verification code sent. Check your inbox.');
+    } catch (error) {
+      setFormError(error.friendlyMessage || 'Could not send the verification code.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submittingRef.current) return;
@@ -82,6 +109,7 @@ export default function SignupPage() {
       email: true,
       password: true,
       confirmPassword: true,
+      otp: true,
       acceptedTerms: true,
     });
 
@@ -101,6 +129,7 @@ export default function SignupPage() {
         email: values.email.trim().toLowerCase(),
         password: values.password,
         confirmPassword: values.confirmPassword,
+        otp: values.otp,
         acceptedTerms: values.acceptedTerms,
       });
       toast.success('Welcome to LConnect!');
@@ -171,14 +200,26 @@ export default function SignupPage() {
             name="email"
             type="email"
             value={values.email}
-            onChange={handleChange}
+            onChange={(event) => {
+              handleChange(event);
+              setOtpSent(false);
+              setValues((prev) => ({ ...prev, otp: '' }));
+            }}
             onBlur={handleBlur}
-            disabled={submitting}
+            disabled={submitting || sendingOtp}
             placeholder="you@example.com"
             autoComplete="email"
             className={`input-field ${getError('email') ? '!border-rose-400 focus:!ring-rose-500/20' : ''}`}
           />
           {getError('email') && <p className="mt-1 text-xs text-rose-600">{getError('email')}</p>}
+          <button
+            type="button"
+            onClick={handleSendOtp}
+            disabled={submitting || sendingOtp || Boolean(clientErrors.email)}
+            className="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-400"
+          >
+            {sendingOtp ? 'Sending code...' : otpSent ? 'Resend verification code' : 'Send verification code'}
+          </button>
         </div>
 
         <div>
@@ -218,6 +259,31 @@ export default function SignupPage() {
             <p className="mt-1 text-xs text-rose-600">{getError('confirmPassword')}</p>
           )}
           <PasswordRules password={values.password} confirmPassword={values.confirmPassword} />
+        </div>
+
+        <div>
+          <label htmlFor="otp" className="block text-sm font-medium text-slate-700 mb-1.5">
+            Email Verification Code
+          </label>
+          <input
+            id="otp"
+            name="otp"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={6}
+            value={values.otp}
+            onChange={(event) => {
+              event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+              handleChange(event);
+            }}
+            onBlur={handleBlur}
+            disabled={submitting || !otpSent}
+            autoComplete="one-time-code"
+            placeholder={otpSent ? '6-digit code' : 'Send a code first'}
+            className={`input-field tracking-[0.35em] ${getError('otp') ? '!border-rose-400' : ''}`}
+          />
+          {getError('otp') && <p className="mt-1 text-xs text-rose-600">{getError('otp')}</p>}
         </div>
 
         <div>

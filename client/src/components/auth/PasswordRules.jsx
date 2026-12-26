@@ -1,10 +1,14 @@
 import { CheckCircle2, Circle } from 'lucide-react';
+import { passwordChecks } from '../../utils/password.js';
 
 export default function PasswordRules({ password = '', confirmPassword = null }) {
-  const len = password.length;
+  const checks = passwordChecks(password);
   const rules = [
-    { label: 'At least 8 characters', valid: len >= 8 },
-    { label: 'At most 16 characters', valid: len > 0 && len <= 16 },
+    { label: '8–16 characters', valid: checks.minLength && checks.maxLength },
+    { label: 'At least one alphabetic letter', valid: checks.letter },
+    { label: 'At least one number', valid: checks.number },
+    { label: 'At least one allowed special character', valid: checks.special },
+    { label: 'Only supported characters (no spaces)', valid: checks.allowedCharacters },
   ];
 
   if (confirmPassword !== null) {
