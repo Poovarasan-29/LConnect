@@ -32,15 +32,15 @@ export default function ThirukkuralCard() {
           <blockquote className="mt-2 text-[11px] font-semibold leading-6 text-slate-800">
             {kural.lines.map((line) => <span className="block" key={line}>{line}</span>)}
           </blockquote>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
+          <p className="mt-2 text-[10px] leading-5 text-slate-600">
             <strong className="text-slate-800">{translated ? 'Translation:' : 'பொருள்:'}</strong>{' '}
             {translated ? kural.translation : kural.meaning}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setTranslated((value) => !value)} className="btn-secondary !px-3 !py-1.5 !text-xs">
+            <button type="button" onClick={() => setTranslated((value) => !value)} className="btn-secondary !px-3 !py-1.5 !text-[8px]">
               <Languages className="h-3.5 w-3.5" />{translated ? 'Show Tamil' : 'Translate'}
             </button>
-            <Link to={`/lc/kural?number=${kural.number}`} className="btn-secondary !px-3 !py-1.5 !text-xs">
+            <Link to={`/lc/kural?number=${kural.number}`} className="btn-secondary !px-3 !py-1.5 !text-[8px]">
               View full kural
             </Link>
           </div>
