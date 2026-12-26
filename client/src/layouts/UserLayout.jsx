@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/common/ThemeToggle.jsx';
 
 const userNavItems = [
   { to: '/app/home', label: 'Home', icon: Home },
@@ -157,6 +158,7 @@ export default function UserLayout() {
             </div>
 
             <div className="flex items-center gap-3">
+              <ThemeToggle className="!h-9 !w-9" />
               {user ? (
                 <>
                   <Link

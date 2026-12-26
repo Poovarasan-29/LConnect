@@ -3,6 +3,7 @@ import {
   follow,
   getFollowers,
   getFollowing,
+  getMyProfile,
   getUserProfile,
   getUsers,
   unfollow,
@@ -18,6 +19,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', getUsers);
+router.get('/me', getMyProfile);
 router.put('/me', verifyCsrf, writeLimiter, updateProfileValidator, validateRequest, updateMe);
 router.get('/:id', userIdValidator, validateRequest, getUserProfile);
 router.get('/:id/followers', userIdValidator, validateRequest, getFollowers);

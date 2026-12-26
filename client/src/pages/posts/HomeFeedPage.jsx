@@ -4,6 +4,7 @@ import { Search, X } from 'lucide-react';
 import api from '../../services/api.js';
 import CreatePostBox from '../../components/posts/CreatePostBox.jsx';
 import PostCard from '../../components/posts/PostCard.jsx';
+import ThirukkuralCard from '../../components/common/ThirukkuralCard.jsx';
 
 const FEED_TABS = [
   { id: 'for_you', label: 'For You' },
@@ -50,6 +51,8 @@ export default function HomeFeedPage() {
           Share your daily progress, technical notes, or ask anonymously as Guest.
         </p>
       </div>
+
+      <ThirukkuralCard />
 
       <CreatePostBox
         onCreated={(newPost) => {

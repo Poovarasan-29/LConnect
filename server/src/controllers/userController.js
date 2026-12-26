@@ -26,6 +26,11 @@ export const getUserProfile = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, 'Profile loaded.', profile);
 });
 
+export const getMyProfile = asyncHandler(async (req, res) => {
+  const profile = await getPublicUserProfile(req.user._id, req.user._id);
+  return sendSuccess(res, 200, 'Profile loaded.', profile);
+});
+
 export const updateMe = asyncHandler(async (req, res) => {
   const user = await updateOwnProfile(req.user._id, req.body);
   return sendSuccess(res, 200, 'Profile updated successfully.', {

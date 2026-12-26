@@ -12,6 +12,7 @@ export default function ProfilePage() {
   const { id } = useParams();
   const { user: currentUser, setUser } = useAuth();
   const targetUserId = id || currentUser?.id;
+  const profileEndpoint = id ? `/users/${id}` : '/users/me';
 
   const [profile, setProfile] = useState(null);
   const [myAnonPosts, setMyAnonPosts] = useState([]);
@@ -36,7 +37,7 @@ export default function ProfilePage() {
     if (!targetUserId) return;
     setLoading(true);
     try {
-      const res = await api.get(`/users/${targetUserId}`);
+      const res = await api.get(profileEndpoint);
       const data = res.data?.data;
       setProfile(data);
 
@@ -61,7 +62,7 @@ export default function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [targetUserId]);
+  }, [profileEndpoint, targetUserId]);
 
   useEffect(() => {
     loadProfile();
