@@ -15,7 +15,10 @@ export default function KuralPage() {
   const [paal, setPaal] = useState('');
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const [translations, setTranslations] = useState(() => new Set(initialNumber ? [Number(initialNumber)] : []));
+  const [translateAll, setTranslateAll] = useState(false);
+  const [translationOverrides, setTranslationOverrides] = useState(
+    () => new Set(initialNumber ? [Number(initialNumber)] : []),
+  );
 
   const paals = useMemo(() => Array.from(new Map(KURAL_CHAPTERS.map((item) => [item.paal.number, item.paal])).values()), []);
   const availableChapters = useMemo(
@@ -54,7 +57,7 @@ export default function KuralPage() {
   };
 
   const toggleTranslation = (kuralNumber) => {
-    setTranslations((current) => {
+    setTranslationOverrides((current) => {
       const next = new Set(current);
       if (next.has(kuralNumber)) next.delete(kuralNumber);
       else next.add(kuralNumber);
@@ -62,8 +65,13 @@ export default function KuralPage() {
     });
   };
 
+  const toggleAllTranslations = () => {
+    setTranslateAll((current) => !current);
+    setTranslationOverrides(new Set());
+  };
+
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-5">
+    <div className="mx-auto w-full max-w-[1100px] space-y-5 pb-20">
       <div>
         <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">திருக்குறள்</h1>
         <p className="mt-1 text-sm text-slate-600">Browse all 1,330 kurals across 133 chapters with Tamil meanings and English translations.</p>
@@ -100,7 +108,7 @@ export default function KuralPage() {
       ) : (
         <div className="space-y-4">
           {filtered.slice(0, visible).map((kural) => {
-            const translated = translations.has(kural.number);
+            const translated = translateAll !== translationOverrides.has(kural.number);
             return (
               <article key={kural.number} className="card p-4 sm:p-5">
                 <div className="flex items-start gap-3">
@@ -115,7 +123,11 @@ export default function KuralPage() {
                     <p className="mt-3 text-sm leading-6 text-slate-700">
                       <strong>{translated ? 'Translation:' : 'பொருள்:'}</strong>{' '}{translated ? kural.translation : kural.meaning}
                     </p>
-                    {translated && <p className="mt-2 text-xs leading-5 text-slate-500">{kural.transliteration.join(' / ')}</p>}
+                    {translated && (
+                      <p className="mt-2 text-xs leading-5 text-slate-500">
+                        {kural.transliteration.map((line) => <span key={line} className="block">{line}</span>)}
+                      </p>
+                    )}
                     <button type="button" onClick={() => toggleTranslation(kural.number)} className="btn-secondary mt-3 !px-3 !py-1.5 !text-xs">
                       <Languages className="h-3.5 w-3.5" />{translated ? 'Show Tamil meaning' : 'Translate'}
                     </button>
@@ -133,6 +145,18 @@ export default function KuralPage() {
           )}
         </div>
       )}
+
+      <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2">
+        <button
+          type="button"
+          onClick={toggleAllTranslations}
+          className="btn-primary whitespace-nowrap shadow-lg"
+          aria-pressed={translateAll}
+        >
+          <Languages className="h-4 w-4" />
+          {translateAll ? 'Show all in Tamil' : 'Translate all'}
+        </button>
+      </div>
     </div>
   );
 }

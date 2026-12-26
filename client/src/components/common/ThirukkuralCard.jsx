@@ -29,7 +29,7 @@ export default function ThirukkuralCard() {
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
             திருக்குறள் · {kural.number} · {kural.chapterName}
           </p>
-          <blockquote className="mt-2 text-[15px] font-semibold leading-7 text-slate-800">
+          <blockquote className="mt-2 text-[11px] font-semibold leading-6 text-slate-800">
             {kural.lines.map((line) => <span className="block" key={line}>{line}</span>)}
           </blockquote>
           <p className="mt-2 text-sm leading-6 text-slate-600">
