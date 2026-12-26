@@ -1,0 +1,357 @@
+import Group from '../models/Group.js';
+import GroupMembership from '../models/GroupMembership.js';
+import Post from '../models/Post.js';
+import { AppError } from '../utils/AppError.js';
+import { serializePublicUser } from '../serializers/userSerializer.js';
+import { createPost, listFeedPosts } from './postService.js';
+import { createNotification } from './notificationService.js';
+
+const serializeGroup = (group, membership = null) => ({
+  id: String(group._id),
+  name: group.name,
+  description: group.description,
+  category: group.category,
+  coverImage: group.coverImage,
+  visibility: group.visibility,
+  memberCount: group.memberCount || 0,
+  membershipStatus: membership?.status || 'none',
+  membershipRole: membership?.role || null,
+  createdAt: group.createdAt,
+  updatedAt: group.updatedAt,
+});
+
+export const createGroup = async (userId, payload) => {
+  const existing = await Group.findOne({
+    name: { $regex: `^${payload.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+  }).lean();
+
+  if (existing) {
+    throw new AppError('A group with this name already exists.', 409, null, 'GROUP_EXISTS');
+  }
+
+  const group = await Group.create({
+    name: payload.name.trim(),
+    description: payload.description.trim(),
+    category: payload.category,
+    coverImage: payload.coverImage || '/covers/mern.svg',
+    visibility: payload.visibility === 'private' ? 'private' : 'public',
+    creator: userId,
+    memberCount: 1,
+  });
+
+  const membership = await GroupMembership.create({
+    group: group._id,
+    user: userId,
+    role: 'admin',
+    status: 'active',
+  });
+
+  return serializeGroup(group, membership);
+};
+
+export const listGroups = async (viewerId, { search = '', category = '', mine = false, page = 1, limit = 12 } = {}) => {
+  const filter = {};
+  if (category) filter.category = category;
+  if (search.trim()) {
+    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { name: { $regex: escaped, $options: 'i' } },
+      { description: { $regex: escaped, $options: 'i' } },
+    ];
+  }
+
+  if (mine && viewerId) {
+    const myMemberships = await GroupMembership.find({ user: viewerId, status: 'active' })
+      .select('group')
+      .lean();
+    filter._id = { $in: myMemberships.map((m) => m.group) };
+  }
+
+  const skip = (page - 1) * limit;
+  const [groups, total] = await Promise.all([
+    Group.find(filter).sort({ memberCount: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Group.countDocuments(filter),
+  ]);
+
+  const groupIds = groups.map((g) => g._id);
+  const memberships = viewerId
+    ? await GroupMembership.find({ group: { $in: groupIds }, user: viewerId }).lean()
+    : [];
+  const membershipMap = new Map(memberships.map((m) => [String(m.group), m]));
+
+  return {
+    items: groups.map((g) => serializeGroup(g, membershipMap.get(String(g._id)) || null)),
+    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  };
+};
+
+export const getGroupDetails = async (viewerId, groupId) => {
+  const group = await Group.findById(groupId).lean();
+  if (!group) {
+    throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+  }
+
+  const membership = viewerId
+    ? await GroupMembership.findOne({ group: groupId, user: viewerId }).lean()
+    : null;
+
+  const isMember = membership?.status === 'active';
+  const isManager = isMember && ['admin', 'moderator'].includes(membership?.role);
+
+  let members = [];
+  let pendingRequests = [];
+
+  if (group.visibility === 'public' || isMember) {
+    const memberDocs = await GroupMembership.find({ group: groupId, status: 'active' })
+      .sort({ role: 1, createdAt: 1 })
+      .limit(40)
+      .populate('user', 'fullName avatar bio')
+      .lean();
+
+    members = memberDocs
+      .filter((m) => m.user)
+      .map((m) => ({
+        user: serializePublicUser(m.user),
+        role: m.role,
+        joinedAt: m.createdAt,
+      }));
+  }
+
+  if (isManager) {
+    const pendingDocs = await GroupMembership.find({ group: groupId, status: 'pending' })
+      .sort({ createdAt: 1 })
+      .populate('user', 'fullName avatar bio')
+      .lean();
+
+    pendingRequests = pendingDocs
+      .filter((m) => m.user)
+      .map((m) => ({
+        user: serializePublicUser(m.user),
+        requestedAt: m.createdAt,
+      }));
+  }
+
+  return {
+    group: serializeGroup(group, membership),
+    canViewPosts: group.visibility === 'public' || isMember,
+    isManager,
+    members,
+    pendingRequests,
+  };
+};
+
+export const updateGroup = async (userId, groupId, payload, isPlatformAdmin = false) => {
+  const group = await Group.findById(groupId);
+  if (!group) {
+    throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+  }
+
+  const membership = await GroupMembership.findOne({ group: groupId, user: userId, status: 'active' });
+  const isGroupManager = membership && ['admin', 'moderator'].includes(membership.role);
+
+  if (!isGroupManager && !isPlatformAdmin) {
+    throw new AppError('Only group administrators can edit this group.', 403, null, 'FORBIDDEN');
+  }
+
+  if (payload.name) group.name = payload.name.trim();
+  if (payload.description) group.description = payload.description.trim();
+  if (payload.category) group.category = payload.category;
+  if (payload.coverImage) group.coverImage = payload.coverImage;
+  if (payload.visibility) group.visibility = payload.visibility;
+
+  await group.save();
+  return serializeGroup(group, membership);
+};
+
+export const joinGroup = async (userId, groupId) => {
+  const group = await Group.findById(groupId);
+  if (!group) {
+    throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+  }
+
+  const existing = await GroupMembership.findOne({ group: groupId, user: userId });
+  if (existing) {
+    if (existing.status === 'active') {
+      throw new AppError('You are already a member of this group.', 409, null, 'ALREADY_MEMBER');
+    }
+    if (existing.status === 'pending') {
+      throw new AppError('Your membership request is already pending approval.', 409, null, 'REQUEST_PENDING');
+    }
+    // Re-open rejected request cleanly
+    existing.status = group.visibility === 'private' ? 'pending' : 'active';
+    await existing.save();
+    if (existing.status === 'active') {
+      await Group.findByIdAndUpdate(groupId, { $inc: { memberCount: 1 } });
+    }
+    return { status: existing.status };
+  }
+
+  const status = group.visibility === 'private' ? 'pending' : 'active';
+  try {
+    await GroupMembership.create({ group: groupId, user: userId, role: 'member', status });
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new AppError('Membership request already exists.', 409, null, 'DUPLICATE_MEMBERSHIP');
+    }
+    throw error;
+  }
+
+  if (status === 'active') {
+    await Group.findByIdAndUpdate(groupId, { $inc: { memberCount: 1 } });
+  } else {
+    const admins = await GroupMembership.find({
+      group: groupId,
+      status: 'active',
+      role: { $in: ['admin', 'moderator'] },
+    }).select('user').lean();
+
+    await Promise.all(
+      admins.map((admin) =>
+        createNotification({
+          recipientId: admin.user,
+          actorId: userId,
+          type: 'group_request',
+          entityType: 'group',
+          entityId: groupId,
+          message: `Someone requested to join ${group.name}.`,
+        })
+      )
+    );
+  }
+
+  return { status };
+};
+
+export const leaveGroup = async (userId, groupId) => {
+  const membership = await GroupMembership.findOne({ group: groupId, user: userId });
+  if (!membership) {
+    throw new AppError('You are not a member of this group.', 404, null, 'NOT_MEMBER');
+  }
+
+  if (membership.status === 'active' && membership.role === 'admin') {
+    const otherAdminCount = await GroupMembership.countDocuments({
+      group: groupId,
+      role: 'admin',
+      status: 'active',
+      user: { $ne: userId },
+    });
+    if (otherAdminCount === 0) {
+      throw new AppError(
+        'As the only group administrator, you cannot leave this group.',
+        400,
+        null,
+        'SOLE_ADMIN'
+      );
+    }
+  }
+
+  const wasActive = membership.status === 'active';
+  await membership.deleteOne();
+
+  if (wasActive) {
+    const updated = await Group.findByIdAndUpdate(
+      groupId,
+      { $inc: { memberCount: -1 } },
+      { new: true }
+    );
+    if (updated && updated.memberCount < 0) {
+      updated.memberCount = 0;
+      await updated.save();
+    }
+  }
+
+  return { left: true };
+};
+
+export const reviewMembershipRequest = async (actorId, groupId, targetUserId, action) => {
+  const manager = await GroupMembership.findOne({
+    group: groupId,
+    user: actorId,
+    status: 'active',
+    role: { $in: ['admin', 'moderator'] },
+  });
+
+  if (!manager) {
+    throw new AppError('Only group admins or moderators can review requests.', 403, null, 'FORBIDDEN');
+  }
+
+  const requestDoc = await GroupMembership.findOne({
+    group: groupId,
+    user: targetUserId,
+    status: 'pending',
+  });
+
+  if (!requestDoc) {
+    throw new AppError('Pending membership request not found.', 404, null, 'NOT_FOUND');
+  }
+
+  if (action === 'approve') {
+    requestDoc.status = 'active';
+    await requestDoc.save();
+    await Group.findByIdAndUpdate(groupId, { $inc: { memberCount: 1 } });
+  } else {
+    requestDoc.status = 'rejected';
+    await requestDoc.save();
+  }
+
+  const group = await Group.findById(groupId).select('name').lean();
+  await createNotification({
+    recipientId: targetUserId,
+    actorId: actorId,
+    type: action === 'approve' ? 'group_approved' : 'group_rejected',
+    entityType: 'group',
+    entityId: groupId,
+    message:
+      action === 'approve'
+        ? `Your request to join ${group?.name || 'a group'} was approved.`
+        : `Your request to join ${group?.name || 'a group'} was declined.`,
+  });
+
+  return { status: requestDoc.status };
+};
+
+export const listGroupPosts = async (viewerId, groupId, query) => {
+  const group = await Group.findById(groupId).lean();
+  if (!group) {
+    throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+  }
+
+  if (group.visibility === 'private') {
+    const activeMembership = await GroupMembership.exists({
+      group: groupId,
+      user: viewerId,
+      status: 'active',
+    });
+    if (!activeMembership) {
+      throw new AppError('Join this private group to view its discussions.', 403, null, 'PRIVATE_GROUP');
+    }
+  }
+
+  return listFeedPosts(viewerId, { ...query, groupId });
+};
+
+export const createGroupPost = async (userId, groupId, payload) => {
+  const group = await Group.findById(groupId).lean();
+  if (!group) {
+    throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+  }
+
+  const activeMembership = await GroupMembership.exists({
+    group: groupId,
+    user: userId,
+    status: 'active',
+  });
+  if (!activeMembership) {
+    throw new AppError('You must be an active group member to post here.', 403, null, 'MEMBERSHIP_REQUIRED');
+  }
+
+  return createPost(userId, payload, { groupId });
+};
+
+export const deleteGroupCascade = async (groupId) => {
+  await Promise.all([
+    GroupMembership.deleteMany({ group: groupId }),
+    Post.deleteMany({ group: groupId }),
+    Group.findByIdAndDelete(groupId),
+  ]);
+};
