@@ -6,6 +6,7 @@ import {
   getComments,
   getFeed,
   getMyPosts,
+  getPostReactions,
   getSinglePost,
   likeOrUnlikePost,
   publishFromLearning,
@@ -34,6 +35,7 @@ router.get('/', listPostsValidator, validateRequest, getFeed);
 router.get('/mine', getMyPosts);
 router.get('/:id', postIdValidator, validateRequest, getSinglePost);
 router.get('/:id/comments', postIdValidator, validateRequest, getComments);
+router.get('/:id/reactions', postIdValidator, validateRequest, getPostReactions);
 
 router.post('/', verifyCsrf, writeLimiter, createPostValidator, validateRequest, publishPost);
 router.post(

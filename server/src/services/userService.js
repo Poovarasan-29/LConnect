@@ -4,47 +4,184 @@ import Post from '../models/Post.js';
 import LearningEntry from '../models/LearningEntry.js';
 import { ACCOUNT_STATUS, ROLES } from '../constants/index.js';
 import { AppError } from '../utils/AppError.js';
-import { serializePublicUser } from '../serializers/userSerializer.js';
+import { normalizeVisibility, serializePublicUser } from '../serializers/userSerializer.js';
 import { serializePublicPost } from '../serializers/socialSerializer.js';
 import { serializePublicLearningEntry } from '../serializers/learningSerializer.js';
 import { computeLearningStats } from '../utils/learningStats.js';
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The signed-in learner is never listed among the discoverable learners.
 export const searchUsers = async (viewerId, { search = '', page = 1, limit = 12 } = {}) => {
-  const filter = { role: ROLES.USER, status: ACCOUNT_STATUS.ACTIVE };
-  if (search.trim()) { const rx = { $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }; filter.$or = [{ fullName: rx }, { email: rx }, { skills: rx }, { interests: rx }]; }
-  const [users, total] = await Promise.all([User.find(filter).select('fullName avatar bio skills interests createdAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), User.countDocuments(filter)]);
-  const follows = await Follow.find({ follower: viewerId, following: { $in: users.map((u) => u._id) } }).select('following').lean(); const set = new Set(follows.map((f) => String(f.following)));
-  return { items: users.map((u) => ({ ...serializePublicUser(u), isFollowing: set.has(String(u._id)), isSelf: String(viewerId) === String(u._id) })), meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+  const filter = { role: ROLES.USER, status: ACCOUNT_STATUS.ACTIVE, _id: { $ne: viewerId } };
+  if (search.trim()) {
+    const rx = { $regex: escapeRegex(search.trim()), $options: 'i' };
+    filter.$or = [{ fullName: rx }, { email: rx }, { skills: rx }, { interests: rx }];
+  }
+
+  const [users, total] = await Promise.all([
+    User.find(filter)
+      .select('fullName avatar bio skills interests createdAt')
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+
+  const follows = await Follow.find({ follower: viewerId, following: { $in: users.map((u) => u._id) } })
+    .select('following')
+    .lean();
+  const followingSet = new Set(follows.map((f) => String(f.following)));
+
+  return {
+    items: users.map((u) => ({ ...serializePublicUser(u), isFollowing: followingSet.has(String(u._id)), isSelf: false })),
+    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  };
 };
 
 const accessFor = async (viewerId, user) => {
   const isSelf = String(viewerId) === String(user._id);
-  const [viewerFollows, targetFollows] = isSelf ? [true, true] : await Promise.all([Follow.exists({ follower: viewerId, following: user._id }), Follow.exists({ follower: user._id, following: viewerId })]);
-  // Trust is directional: when the profile owner follows the viewer, the owner has chosen to trust them.
+  const [viewerFollows, targetFollows] = isSelf
+    ? [true, true]
+    : await Promise.all([
+      Follow.exists({ follower: viewerId, following: user._id }),
+      Follow.exists({ follower: user._id, following: viewerId }),
+    ]);
+
+  // Trust is directional: "only I follow" means the profile owner follows the viewer.
   const trusted = Boolean(targetFollows);
-  const profileAllowed = isSelf || user.profileVisibility !== 'private' || (user.trustedViewerAccess !== false && trusted);
-  const mode = user.connectionsVisibility || 'everyone';
-  const connectionsAllowed = isSelf || mode === 'everyone' || (mode === 'trusted' && trusted);
-  return { isSelf, isFollowing: Boolean(viewerFollows), trusted, profileAllowed, connectionsAllowed };
+  const allow = (mode) => isSelf || mode === 'everyone' || (mode === 'trusted' && trusted);
+
+  return {
+    isSelf,
+    isFollowing: Boolean(viewerFollows),
+    trusted,
+    profileAllowed: allow(normalizeVisibility(user.profileVisibility)),
+    connectionsAllowed: allow(normalizeVisibility(user.connectionsVisibility)),
+  };
 };
 
 export const getPublicUserProfile = async (viewerId, targetUserId) => {
-  const user = await User.findById(targetUserId).select('fullName avatar bio skills interests githubUrl linkedinUrl createdAt status profileVisibility trustedViewerAccess connectionsVisibility').lean();
+  const user = await User.findById(targetUserId)
+    .select('fullName avatar bio skills interests githubUrl linkedinUrl createdAt status profileVisibility connectionsVisibility')
+    .lean();
   if (!user || user.status === ACCOUNT_STATUS.BLOCKED) throw new AppError('User profile not found.', 404, null, 'NOT_FOUND');
+
   const access = await accessFor(viewerId, user);
-  const [followersCount, followingCount] = await Promise.all([Follow.countDocuments({ following: targetUserId }), Follow.countDocuments({ follower: targetUserId })]);
-  if (!access.profileAllowed) return { user: { id: String(user._id), fullName: user.fullName, name: user.fullName, avatar: user.avatar }, stats: { followersCount, followingCount }, ...access, isPrivate: true, connectionsAllowed: false, publicPosts: [], publicLearningEntries: [] };
-  const postQuery = { user: targetUserId, isAnonymous: false, group: null }; if (!access.isSelf) postQuery.visibility = 'public';
-  const learningQuery = { user: targetUserId }; if (!access.isSelf) learningQuery.visibility = 'public';
-  const [posts, entries] = await Promise.all([Post.find(postQuery).sort({ createdAt: -1 }).limit(20).populate('user', 'fullName avatar').lean(), LearningEntry.find(learningQuery).sort({ learningDate: -1 }).limit(20).lean()]);
+  const [followersCount, followingCount] = await Promise.all([
+    Follow.countDocuments({ following: targetUserId }),
+    Follow.countDocuments({ follower: targetUserId }),
+  ]);
+
+  if (!access.profileAllowed) {
+    return {
+      user: { id: String(user._id), fullName: user.fullName, name: user.fullName, avatar: user.avatar },
+      stats: { followersCount, followingCount },
+      ...access,
+      isPrivate: true,
+      publicPosts: [],
+      publicLearningEntries: [],
+    };
+  }
+
+  const postQuery = { user: targetUserId, isAnonymous: false, group: null };
+  if (!access.isSelf) postQuery.visibility = 'public';
+  const learningQuery = { user: targetUserId };
+  if (!access.isSelf) learningQuery.visibility = 'public';
+
+  const [posts, entries] = await Promise.all([
+    Post.find(postQuery).sort({ createdAt: -1 }).limit(20).populate('user', 'fullName avatar').lean(),
+    LearningEntry.find(learningQuery).sort({ learningDate: -1 }).limit(20).lean(),
+  ]);
   const stats = computeLearningStats(entries);
-  return { user: { ...serializePublicUser(user), ...(access.isSelf ? { profileVisibility: user.profileVisibility || 'public', trustedViewerAccess: user.trustedViewerAccess !== false, connectionsVisibility: user.connectionsVisibility || 'everyone' } : {}) }, stats: { followersCount, followingCount, publicPostsCount: posts.length, publicLearningDays: stats.totalLearningDays, publicCurrentStreak: stats.currentStreak, publicTotalHours: stats.totalHours }, ...access, isPrivate: false, publicPosts: posts.map((p) => serializePublicPost(p, { viewerId })), publicLearningEntries: entries.map(serializePublicLearningEntry).filter(Boolean) };
+
+  return {
+    user: {
+      ...serializePublicUser(user),
+      ...(access.isSelf
+        ? {
+          profileVisibility: normalizeVisibility(user.profileVisibility),
+          connectionsVisibility: normalizeVisibility(user.connectionsVisibility),
+        }
+        : {}),
+    },
+    stats: {
+      followersCount,
+      followingCount,
+      publicPostsCount: posts.length,
+      publicLearningDays: stats.totalLearningDays,
+      publicCurrentStreak: stats.currentStreak,
+      publicTotalHours: stats.totalHours,
+    },
+    ...access,
+    isPrivate: false,
+    publicPosts: posts.map((p) => serializePublicPost(p, { viewerId })),
+    publicLearningEntries: entries.map(serializePublicLearningEntry).filter(Boolean),
+  };
 };
 
-export const updateOwnProfile = async (userId, payload) => { const user = await User.findById(userId); if (!user) throw new AppError('User not found.', 404); user.fullName = payload.fullName.trim(); ['bio','githubUrl','linkedinUrl'].forEach((k) => { if (payload[k] !== undefined) user[k] = (payload[k] || '').trim(); }); ['skills','interests'].forEach((k) => { if (Array.isArray(payload[k])) user[k] = [...new Set(payload[k].map((v) => String(v).trim()).filter(Boolean))].slice(0, 20); }); if (payload.avatar) user.avatar = payload.avatar; if (payload.profileVisibility) user.profileVisibility = payload.profileVisibility; if (payload.trustedViewerAccess !== undefined) user.trustedViewerAccess = payload.trustedViewerAccess; if (payload.connectionsVisibility) user.connectionsVisibility = payload.connectionsVisibility; await user.save(); return user; };
-export const followUser = async (followerId, targetUserId) => { if (String(followerId) === String(targetUserId)) throw new AppError('You cannot follow yourself.', 400); if (!await User.exists({ _id: targetUserId, status: ACCOUNT_STATUS.ACTIVE })) throw new AppError('User not found.', 404); try { await Follow.create({ follower: followerId, following: targetUserId }); } catch (e) { if (e.code === 11000) throw new AppError('You are already following this learner.', 409); throw e; } return { following: true, followersCount: await Follow.countDocuments({ following: targetUserId }) }; };
-export const unfollowUser = async (followerId, targetUserId) => { if (!await Follow.findOneAndDelete({ follower: followerId, following: targetUserId })) throw new AppError('You are not following this learner.', 404); return { following: false, followersCount: await Follow.countDocuments({ following: targetUserId }) }; };
+export const updateOwnProfile = async (userId, payload) => {
+  const user = await User.findById(userId);
+  if (!user) throw new AppError('User not found.', 404);
 
-const listConnections = async (viewerId, targetUserId, kind, { page = 1, limit = 20 } = {}) => { const target = await User.findById(targetUserId).select('profileVisibility trustedViewerAccess connectionsVisibility'); if (!target) throw new AppError('Profile not found.', 404); const access = await accessFor(viewerId, target); if (!access.connectionsAllowed) throw new AppError('This learner keeps their connections private.', 403, null, 'PRIVATE_CONNECTIONS'); const filter = kind === 'followers' ? { following: targetUserId } : { follower: targetUserId }; const field = kind === 'followers' ? 'follower' : 'following'; const [docs, total] = await Promise.all([Follow.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate(field, 'fullName avatar bio').lean(), Follow.countDocuments(filter)]); return { items: docs.map((d) => serializePublicUser(d[field])).filter(Boolean), meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } }; };
+  if (payload.fullName !== undefined) user.fullName = payload.fullName.trim();
+  ['bio', 'githubUrl', 'linkedinUrl'].forEach((key) => {
+    if (payload[key] !== undefined) user[key] = (payload[key] || '').trim();
+  });
+  ['skills', 'interests'].forEach((key) => {
+    if (Array.isArray(payload[key])) {
+      user[key] = [...new Set(payload[key].map((v) => String(v).trim()).filter(Boolean))].slice(0, 20);
+    }
+  });
+  if (payload.avatar) user.avatar = payload.avatar;
+  if (payload.profileVisibility) user.profileVisibility = normalizeVisibility(payload.profileVisibility);
+  if (payload.connectionsVisibility) user.connectionsVisibility = normalizeVisibility(payload.connectionsVisibility);
+
+  await user.save();
+  return user;
+};
+
+export const followUser = async (followerId, targetUserId) => {
+  if (String(followerId) === String(targetUserId)) throw new AppError('You cannot follow yourself.', 400);
+  if (!await User.exists({ _id: targetUserId, status: ACCOUNT_STATUS.ACTIVE })) throw new AppError('User not found.', 404);
+  try {
+    await Follow.create({ follower: followerId, following: targetUserId });
+  } catch (error) {
+    if (error.code === 11000) throw new AppError('You are already following this learner.', 409);
+    throw error;
+  }
+  return { following: true, followersCount: await Follow.countDocuments({ following: targetUserId }) };
+};
+
+export const unfollowUser = async (followerId, targetUserId) => {
+  if (!await Follow.findOneAndDelete({ follower: followerId, following: targetUserId })) {
+    throw new AppError('You are not following this learner.', 404);
+  }
+  return { following: false, followersCount: await Follow.countDocuments({ following: targetUserId }) };
+};
+
+const listConnections = async (viewerId, targetUserId, kind, { page = 1, limit = 20 } = {}) => {
+  const target = await User.findById(targetUserId).select('profileVisibility connectionsVisibility');
+  if (!target) throw new AppError('Profile not found.', 404);
+
+  const access = await accessFor(viewerId, target);
+  if (!access.connectionsAllowed) {
+    throw new AppError('This learner keeps their connections private.', 403, null, 'PRIVATE_CONNECTIONS');
+  }
+
+  const filter = kind === 'followers' ? { following: targetUserId } : { follower: targetUserId };
+  const field = kind === 'followers' ? 'follower' : 'following';
+  const [docs, total] = await Promise.all([
+    Follow.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate(field, 'fullName avatar bio').lean(),
+    Follow.countDocuments(filter),
+  ]);
+
+  return {
+    items: docs.map((d) => serializePublicUser(d[field])).filter(Boolean),
+    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  };
+};
+
 export const listFollowers = (viewerId, targetId, opts) => listConnections(viewerId, targetId, 'followers', opts);
 export const listFollowing = (viewerId, targetId, opts) => listConnections(viewerId, targetId, 'following', opts);

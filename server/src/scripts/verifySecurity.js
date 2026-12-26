@@ -6,7 +6,7 @@ import app from '../app.js';
 import { sanitizeRequest } from '../middlewares/sanitize.js';
 import { computeLearningStats, computeStreaks } from '../utils/learningStats.js';
 import { hashToken } from '../utils/tokens.js';
-import { serializePublicUser, serializeSelfUser } from '../serializers/userSerializer.js';
+import { normalizeVisibility, serializePublicUser, serializeSelfUser } from '../serializers/userSerializer.js';
 import { serializePublicComment, serializePublicPost } from '../serializers/socialSerializer.js';
 import { serializePublicLearningEntry } from '../serializers/learningSerializer.js';
 import { serializeAdminComment, serializeAdminPost } from '../serializers/adminSerializer.js';
@@ -141,6 +141,25 @@ const runTests = async () => {
     assert.deepEqual(dto.author, { name: 'Guest', avatar: '/avatars/anonymous.svg' });
   });
 
+  check('masked comment owners see "Guest #N (You)" data while others only see the guest label', () => {
+    const base = { _id: '670000000000000000000201', post: '670000000000000000000099', user: realUser, content: 'Hi', isAnonymous: true, createdAt: new Date() };
+    const owner = serializePublicComment(base, { viewerId: '670000000000000000000001', guestNumber: 2 });
+    const other = serializePublicComment(base, { viewerId: '670000000000000000000002', guestNumber: 2 });
+    assert.equal(owner.isOwner, true);
+    assert.equal(owner.author.name, 'Guest #2');
+    assert.equal(other.isOwner, false);
+    assert.equal(other.author.name, 'Guest #2');
+    assert.ok(!JSON.stringify(other).includes('Real Learner'));
+  });
+
+  check('visibility values normalise legacy public/private to the three-way choice', () => {
+    assert.equal(normalizeVisibility('public'), 'everyone');
+    assert.equal(normalizeVisibility('private'), 'trusted');
+    assert.equal(normalizeVisibility('nobody'), 'nobody');
+    assert.equal(normalizeVisibility(undefined), 'everyone');
+    assert.equal(normalizeVisibility('not-a-mode'), 'everyone');
+  });
+
   check('serializePublicComment hides real author for anonymous comments', () => {
     const dto = serializePublicComment(
       { _id: '670000000000000000000200', post: '670000000000000000000099', user: realUser, content: 'Anon reply', isAnonymous: true, createdAt: new Date() },
@@ -224,7 +243,11 @@ const runTests = async () => {
       ['PUT', '/api/comments/670000000000000000000200'],
       ['GET', '/api/users'],
       ['POST', '/api/users/670000000000000000000001/follow'],
+      ['GET', '/api/posts/670000000000000000000099/reactions'],
       ['GET', '/api/groups'],
+      ['GET', '/api/groups/670000000000000000000500/members'],
+      ['PUT', '/api/groups/670000000000000000000500/members/670000000000000000000001/role'],
+      ['DELETE', '/api/groups/670000000000000000000500'],
       ['GET', '/api/notifications'],
       ['GET', '/api/admin/dashboard'],
       ['GET', '/api/admin/users'],

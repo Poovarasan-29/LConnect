@@ -7,6 +7,8 @@ const likeSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', required: true, index: true },
     reaction: { type: String, enum: REACTION_TYPES, default: 'like' },
+    // A learner may hide their name from the "who reacted" list.
+    isAnonymous: { type: Boolean, default: false },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

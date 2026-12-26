@@ -9,6 +9,7 @@ export const createNotification = async ({
   type,
   entityType,
   entityId,
+  commentId = null,
   message,
 }) => {
   if (!recipientId) return null;
@@ -25,6 +26,7 @@ export const createNotification = async ({
       type,
       entityType,
       entityId,
+      commentId,
       message,
     });
   } catch (error) {

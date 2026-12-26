@@ -88,6 +88,7 @@ export const createCommentValidator = [
 export const reactionValidator = [
   param('id').isMongoId().withMessage('Invalid post ID.'),
   body('reaction').isIn(['like', 'love', 'celebrate', 'insightful', 'funny']).withMessage('Select a supported reaction.'),
+  body('isAnonymous').optional().isBoolean(),
 ];
 
 export const updateCommentValidator = [
@@ -111,7 +112,9 @@ export const reportPostValidator = [
 export const userIdValidator = [param('id').isMongoId().withMessage('Invalid user ID.')];
 
 export const updateProfileValidator = [
+  // Optional so privacy-only updates from Settings do not require resending the whole profile.
   body('fullName')
+    .optional()
     .trim()
     .notEmpty()
     .withMessage('Full name is required.')
@@ -139,7 +142,6 @@ export const updateProfileValidator = [
       return true;
     }),
   body('avatar').optional().isIn(ALLOWED_AVATARS).withMessage('Please select a valid predefined avatar.'),
-  body('profileVisibility').optional().isIn(['public', 'private']),
-  body('trustedViewerAccess').optional().isBoolean(),
+  body('profileVisibility').optional().isIn(['everyone', 'trusted', 'nobody', 'public', 'private']),
   body('connectionsVisibility').optional().isIn(['everyone', 'trusted', 'nobody']),
 ];

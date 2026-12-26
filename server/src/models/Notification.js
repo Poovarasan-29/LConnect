@@ -31,6 +31,12 @@ const notificationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: true,
     },
+    // Lets the client scroll straight to the exact comment that triggered this notification.
+    commentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Comment',
+      default: null,
+    },
     message: {
       type: String,
       required: true,

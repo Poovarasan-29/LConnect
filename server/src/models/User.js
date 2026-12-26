@@ -19,8 +19,9 @@ const userSchema = new mongoose.Schema({
   interests: { type: [String], default: [] },
   githubUrl: { type: String, trim: true, maxlength: 250, default: '' },
   linkedinUrl: { type: String, trim: true, maxlength: 250, default: '' },
-  profileVisibility: { type: String, enum: ['public', 'private'], default: 'public', index: true },
-  trustedViewerAccess: { type: Boolean, default: true },
+  // 'everyone' | 'trusted' (people the owner follows) | 'nobody' (only the owner).
+  // 'public'/'private' are accepted legacy values from earlier releases and normalised on read.
+  profileVisibility: { type: String, enum: ['everyone', 'trusted', 'nobody', 'public', 'private'], default: 'everyone', index: true },
   connectionsVisibility: { type: String, enum: ['everyone', 'trusted', 'nobody'], default: 'everyone' },
   termsVersion: { type: String, required: true, default: TERMS_VERSION },
   termsAcceptedAt: { type: Date, required: true },

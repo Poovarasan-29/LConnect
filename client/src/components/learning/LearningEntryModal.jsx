@@ -204,7 +204,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
                 value={values.timeSpentMinutes}
                 onChange={(e) => setValues((p) => ({ ...p, timeSpentMinutes: e.target.value }))}
                 disabled={submitting}
-                placeholder="Optional"
+                placeholder="e.g. 45"
                 className="input-field"
               />
             </div>
@@ -244,7 +244,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <label htmlFor="entry-url" className="block text-sm font-medium text-slate-700 mb-1.5">
-              Reference URLs
+              Links you used
             </label>
             <div className="flex gap-2">
               <input

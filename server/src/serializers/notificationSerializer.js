@@ -15,6 +15,7 @@ export const serializeNotification = (notification) => {
     type: notification.type,
     entityType: notification.entityType,
     entityId: String(notification.entityId),
+    commentId: notification.commentId ? String(notification.commentId) : null,
     message: notification.message,
     isAnonymousActor: isAnon,
     actor: isAnon
