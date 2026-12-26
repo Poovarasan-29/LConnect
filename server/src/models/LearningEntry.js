@@ -83,7 +83,7 @@ const learningEntrySchema = new mongoose.Schema(
     visibility: {
       type: String,
       enum: LEARNING_VISIBILITY,
-      default: 'private',
+      default: 'public',
       index: true,
     },
     convertedPost: {

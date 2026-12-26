@@ -37,6 +37,7 @@ export const createPostValidator = [
     .isArray({ max: 8 })
     .withMessage('You can add up to 8 hashtags.'),
   body('isAnonymous').optional().isBoolean().withMessage('isAnonymous must be a boolean.'),
+  body('visibility').optional().isIn(['public', 'private']).withMessage('Visibility must be public or private.'),
 ];
 
 export const updatePostValidator = [
@@ -58,6 +59,8 @@ export const updatePostValidator = [
       return true;
     }),
   body('hashtags').optional().isArray({ max: 8 }),
+  body('isAnonymous').optional().isBoolean(),
+  body('visibility').optional().isIn(['public', 'private']).withMessage('Visibility must be public or private.'),
 ];
 
 export const listPostsValidator = [
@@ -80,6 +83,11 @@ export const createCommentValidator = [
     .withMessage('Comment cannot exceed 1200 characters.'),
   body('isAnonymous').optional().isBoolean(),
   body('parentCommentId').optional({ values: 'null' }).isMongoId(),
+];
+
+export const reactionValidator = [
+  param('id').isMongoId().withMessage('Invalid post ID.'),
+  body('reaction').isIn(['like', 'love', 'celebrate', 'insightful', 'funny']).withMessage('Select a supported reaction.'),
 ];
 
 export const updateCommentValidator = [
@@ -131,4 +139,7 @@ export const updateProfileValidator = [
       return true;
     }),
   body('avatar').optional().isIn(ALLOWED_AVATARS).withMessage('Please select a valid predefined avatar.'),
+  body('profileVisibility').optional().isIn(['public', 'private']),
+  body('trustedViewerAccess').optional().isBoolean(),
+  body('connectionsVisibility').optional().isIn(['everyone', 'trusted', 'nobody']),
 ];

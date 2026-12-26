@@ -61,9 +61,9 @@ export default function NotificationsPage() {
   };
 
   const getTargetLink = (n) => {
-    if (n.entityType === 'user') return `/app/users/${n.entityId}`;
-    if (n.entityType === 'group') return `/app/groups/${n.entityId}`;
-    return `/app/home?post=${n.entityId}`;
+    if (n.entityType === 'user') return `/lc/users/${n.entityId}`;
+    if (n.entityType === 'group') return `/lc/groups/${n.entityId}`;
+    return `/lc/home?post=${n.entityId}`;
   };
 
   return (

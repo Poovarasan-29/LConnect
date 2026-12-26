@@ -156,7 +156,7 @@ export default function GroupsPage() {
           {groups.map((group) => (
             <Link
               key={group.id}
-              to={`/app/groups/${group.id}`}
+              to={`/lc/groups/${group.id}`}
               className="card overflow-hidden group transition hover:shadow-soft hover:-translate-y-0.5 flex flex-col"
             >
               <div className="relative h-28 w-full overflow-hidden">

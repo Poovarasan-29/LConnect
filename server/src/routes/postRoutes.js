@@ -22,6 +22,7 @@ import {
   listPostsValidator,
   postIdValidator,
   reportPostValidator,
+  reactionValidator,
   updatePostValidator,
 } from '../validators/socialValidators.js';
 
@@ -45,7 +46,7 @@ router.post(
 );
 router.put('/:id', verifyCsrf, writeLimiter, updatePostValidator, validateRequest, editPost);
 router.delete('/:id', verifyCsrf, writeLimiter, postIdValidator, validateRequest, removePost);
-router.post('/:id/like', verifyCsrf, writeLimiter, postIdValidator, validateRequest, likeOrUnlikePost);
+router.post('/:id/like', verifyCsrf, writeLimiter, reactionValidator, validateRequest, likeOrUnlikePost);
 router.post('/:id/comments', verifyCsrf, writeLimiter, createCommentValidator, validateRequest, createComment);
 router.post('/:id/report', verifyCsrf, writeLimiter, reportPostValidator, validateRequest, submitPostReport);
 

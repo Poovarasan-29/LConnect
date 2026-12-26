@@ -1,79 +1,35 @@
 import { ANONYMOUS_AUTHOR } from '../constants/index.js';
 import { serializePublicAuthor } from './userSerializer.js';
 
-const getRawId = (ref) => {
-  if (!ref) return null;
-  if (typeof ref === 'object' && ref._id) return String(ref._id);
-  return String(ref);
-};
+const getRawId = (ref) => !ref ? null : String(typeof ref === 'object' && ref._id ? ref._id : ref);
 
-/**
- * PUBLIC post DTO.
- * Strictly guarantees anonymous posts NEVER reveal author id, email, or profile link.
- */
-export const serializePublicPost = (post, { viewerId = null, isLiked = false, groupInfo = null } = {}) => {
+export const serializePublicPost = (post, { viewerId = null, reactions = [], reactionSummary = {}, groupInfo = null } = {}) => {
   if (!post) return null;
-
   const ownerId = getRawId(post.user);
-  const isOwner = Boolean(viewerId && ownerId && String(viewerId) === ownerId);
+  const isOwner = Boolean(viewerId && ownerId === String(viewerId));
   const isAnonymous = Boolean(post.isAnonymous);
-
-  const author = isAnonymous
-    ? { name: ANONYMOUS_AUTHOR.name, avatar: ANONYMOUS_AUTHOR.avatar }
-    : serializePublicAuthor(post.user, false);
-
   return {
-    id: String(post._id),
-    content: post.content,
-    postType: post.postType,
-    externalUrl: post.externalUrl || '',
-    hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
-    isAnonymous,
-    author,
-    group: groupInfo
-      ? {
-          id: String(groupInfo._id || groupInfo.id),
-          name: groupInfo.name,
-        }
-      : post.group && typeof post.group === 'object' && post.group.name
-        ? {
-            id: String(post.group._id),
-            name: post.group.name,
-          }
-        : null,
-    likeCount: post.likeCount || 0,
-    commentCount: post.commentCount || 0,
-    isLiked: Boolean(isLiked),
-    isOwner,
-    createdAt: post.createdAt,
-    updatedAt: post.updatedAt,
+    id: String(post._id), content: post.content, postType: post.postType, externalUrl: post.externalUrl || '',
+    hashtags: Array.isArray(post.hashtags) ? post.hashtags : [], isAnonymous,
+    visibility: post.visibility || 'public',
+    author: isAnonymous ? { ...ANONYMOUS_AUTHOR, name: 'Guest' } : serializePublicAuthor(post.user),
+    group: groupInfo ? { id: String(groupInfo._id || groupInfo.id), name: groupInfo.name } : null,
+    likeCount: post.likeCount || 0, reactionSummary, viewerReactions: reactions,
+    isLiked: reactions.includes('like'), commentCount: post.commentCount || 0, isOwner,
+    createdAt: post.createdAt, updatedAt: post.updatedAt,
   };
 };
 
-/**
- * PUBLIC comment DTO.
- * Strictly guarantees anonymous comments NEVER reveal author id, email, or profile link.
- */
-export const serializePublicComment = (comment, { viewerId = null } = {}) => {
+export const serializePublicComment = (comment, { viewerId = null, guestNumber = null } = {}) => {
   if (!comment) return null;
-
   const ownerId = getRawId(comment.user);
-  const isOwner = Boolean(viewerId && ownerId && String(viewerId) === ownerId);
+  const isOwner = Boolean(viewerId && ownerId === String(viewerId));
   const isAnonymous = Boolean(comment.isAnonymous);
-
-  const author = isAnonymous
-    ? { name: ANONYMOUS_AUTHOR.name, avatar: ANONYMOUS_AUTHOR.avatar }
-    : serializePublicAuthor(comment.user, false);
-
+  const guestName = guestNumber ? `Guest #${guestNumber}` : 'Guest';
   return {
-    id: String(comment._id),
-    postId: getRawId(comment.post),
-    parentCommentId: comment.parentComment ? getRawId(comment.parentComment) : null,
-    content: comment.content,
-    isAnonymous,
-    author,
-    isOwner,
-    createdAt: comment.createdAt,
-    updatedAt: comment.updatedAt,
+    id: String(comment._id), postId: getRawId(comment.post), parentCommentId: getRawId(comment.parentComment),
+    content: comment.content, isAnonymous, guestNumber,
+    author: isAnonymous ? { ...ANONYMOUS_AUTHOR, name: guestName } : serializePublicAuthor(comment.user),
+    isOwner, createdAt: comment.createdAt, updatedAt: comment.updatedAt,
   };
 };

@@ -20,7 +20,7 @@ const normalizeEntryPayload = (payload) => {
     timeSpentMinutes: parsedMinutes,
     keyTakeaways: typeof payload.keyTakeaways === 'string' ? payload.keyTakeaways.trim() : '',
     referenceUrls: urls,
-    visibility: payload.visibility === 'public' ? 'public' : 'private',
+    visibility: payload.visibility === 'private' ? 'private' : 'public',
   };
 };
 

@@ -63,7 +63,7 @@ export const removePost = asyncHandler(async (req, res) => {
 });
 
 export const likeOrUnlikePost = asyncHandler(async (req, res) => {
-  const result = await togglePostLike(req.user._id, req.params.id);
+  const result = await togglePostLike(req.user._id, req.params.id, req.body.reaction);
   if (result.liked && result.postOwnerId && String(result.postOwnerId) !== String(req.user._id)) {
     await createNotification({
       recipientId: result.postOwnerId,
@@ -71,12 +71,15 @@ export const likeOrUnlikePost = asyncHandler(async (req, res) => {
       type: 'like',
       entityType: 'post',
       entityId: req.params.id,
-      message: `${req.user.fullName} liked your post.`,
+      message: `${req.user.fullName} reacted to your post.`,
     });
   }
   return sendSuccess(res, 200, result.liked ? 'Post liked.' : 'Like removed.', {
     liked: result.liked,
     likeCount: result.likeCount,
+    reaction: result.reaction,
+    reactionSummary: result.reactionSummary,
+    viewerReactions: result.viewerReactions,
   });
 });
 

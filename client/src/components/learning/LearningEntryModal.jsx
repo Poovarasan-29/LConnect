@@ -11,7 +11,7 @@ const createEmptyForm = () => ({
   timeSpentMinutes: '',
   keyTakeaways: '',
   referenceUrls: [],
-  visibility: 'private',
+  visibility: 'public',
 });
 
 export default function LearningEntryModal({ isOpen, initialEntry = null, onClose, onSave }) {
@@ -228,7 +228,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <label htmlFor="entry-takeaways" className="block text-sm font-medium text-slate-700 mb-1.5">
-              Key Takeaways (optional)
+              Key Takeaways
             </label>
             <textarea
               id="entry-takeaways"
@@ -244,7 +244,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <label htmlFor="entry-url" className="block text-sm font-medium text-slate-700 mb-1.5">
-              Reference URLs (optional, max 5)
+              Reference URLs
             </label>
             <div className="flex gap-2">
               <input
@@ -332,6 +332,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
               type="submit"
               loading={submitting}
               loadingText={isEdit ? 'Saving...' : 'Logging...'}
+              disabled={submitting || values.title.trim().length < 3 || values.description.trim().length < 10 || !values.learningDate}
               className="btn-primary"
             >
               {isEdit ? 'Save Changes' : 'Log Learning Entry'}

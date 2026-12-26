@@ -21,6 +21,8 @@ export default function ProfilePage() {
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [connections, setConnections] = useState(null);
+  const [profileMessage, setProfileMessage] = useState('');
   const lockRef = useRef(false);
 
   const [editValues, setEditValues] = useState({
@@ -31,6 +33,9 @@ export default function ProfilePage() {
     githubUrl: '',
     linkedinUrl: '',
     avatar: '/avatars/avatar-1.svg',
+    profileVisibility: 'public',
+    trustedViewerAccess: true,
+    connectionsVisibility: 'everyone',
   });
 
   const loadProfile = useCallback(async () => {
@@ -50,6 +55,9 @@ export default function ProfilePage() {
           githubUrl: data.user.githubUrl || '',
           linkedinUrl: data.user.linkedinUrl || '',
           avatar: data.user.avatar || '/avatars/avatar-1.svg',
+          profileVisibility: data.user.profileVisibility || 'public',
+          trustedViewerAccess: data.user.trustedViewerAccess !== false,
+          connectionsVisibility: data.user.connectionsVisibility || 'everyone',
         });
 
         const anonRes = await api.get('/posts/mine', { params: { anonymousOnly: true } });
@@ -110,11 +118,14 @@ export default function ProfilePage() {
         githubUrl: editValues.githubUrl.trim(),
         linkedinUrl: editValues.linkedinUrl.trim(),
         avatar: editValues.avatar,
+        profileVisibility: editValues.profileVisibility,
+        trustedViewerAccess: editValues.trustedViewerAccess,
+        connectionsVisibility: editValues.connectionsVisibility,
       });
       if (res.data?.data?.user) {
         setUser(res.data.data.user);
       }
-      toast.success('Profile updated!');
+      setProfileMessage('Profile updated.');
       setEditMode(false);
       await loadProfile();
     } catch (err) {
@@ -149,8 +160,8 @@ export default function ProfilePage() {
               <h1 className="text-2xl font-bold text-slate-900">{user.fullName}</h1>
               {user.bio && <p className="mt-1 text-sm text-slate-600 max-w-xl">{user.bio}</p>}
               <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
-                <span><strong className="text-slate-900">{stats.followersCount}</strong> followers</span>
-                <span><strong className="text-slate-900">{stats.followingCount}</strong> following</span>
+                <button type="button" onClick={async () => { try { const r = await api.get(`/users/${user.id}/followers`); setConnections({ title: 'Followers', users: r.data?.data?.users || [] }); } catch (e) { setProfileMessage(e.friendlyMessage); } }}><strong className="text-slate-900">{stats.followersCount}</strong> followers</button>
+                <button type="button" onClick={async () => { try { const r = await api.get(`/users/${user.id}/following`); setConnections({ title: 'Following', users: r.data?.data?.users || [] }); } catch (e) { setProfileMessage(e.friendlyMessage); } }}><strong className="text-slate-900">{stats.followingCount}</strong> following</button>
                 <span><strong className="text-slate-900">{stats.publicLearningDays}</strong> public learning days</span>
                 <span><strong className="text-slate-900">{stats.publicTotalHours}h</strong> logged publicly</span>
               </div>
@@ -254,6 +265,7 @@ export default function ProfilePage() {
                 placeholder="GitHub URL"
                 className="input-field"
               />
+              <select value={editValues.profileVisibility} onChange={(e) => setEditValues((p) => ({ ...p, profileVisibility: e.target.value }))} className="input-field"><option value="public">Public profile</option><option value="private">Private profile</option></select>
               <input
                 type="url"
                 value={editValues.linkedinUrl}
@@ -279,6 +291,10 @@ export default function ProfilePage() {
           </form>
         )}
       </div>
+
+      {profileMessage && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-600">{profileMessage}</p>}
+
+      {connections && <div className="card p-5"><div className="mb-4 flex justify-between"><h2 className="font-bold text-slate-900">{connections.title}</h2><button type="button" onClick={() => setConnections(null)}>Close</button></div><div className="grid gap-3 sm:grid-cols-2">{connections.users.map((item) => <div key={item.id} className="flex items-center gap-3"><img src={item.avatar} alt="" className="h-9 w-9 rounded-full" /><span className="text-sm font-semibold text-slate-800">{item.fullName}</span></div>)}</div></div>}
 
       <div className="flex flex-wrap gap-2">
         {[

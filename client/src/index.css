@@ -19,6 +19,16 @@
     @apply font-sans bg-slate-50 text-slate-900 transition-colors duration-200;
   }
 
+  button, a, img, svg, nav, header, aside {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input, textarea, [data-selectable='true'] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   .dark body {
     @apply bg-slate-950 text-slate-100;
   }
@@ -51,7 +61,12 @@
   .dark .text-slate-900, .dark .text-slate-800 { color: rgb(241 245 249); }
   .dark .text-slate-700 { color: rgb(226 232 240); }
   .dark .text-slate-600, .dark .text-slate-500 { color: rgb(148 163 184); }
-  .dark .text-slate-400 { color: rgb(100 116 139); }
+  .dark .text-slate-400 { color: rgb(148 163 184); }
+  .dark .bg-brand-50, .dark .bg-brand-50\/70 { background-color: rgb(49 46 129 / 0.35); }
+  .dark .text-brand-700, .dark .text-brand-600 { color: rgb(165 180 252); }
+  .dark .bg-rose-50 { background-color: rgb(76 5 25 / 0.45); }
+  .dark .text-rose-700, .dark .text-rose-600 { color: rgb(253 164 175); }
+  .dark select, .dark option { background-color: rgb(15 23 42); color: rgb(241 245 249); }
   .dark .border-slate-100, .dark .border-slate-200, .dark .border-slate-200\/80 { @apply border-slate-800; }
   .dark .ring-white { @apply ring-slate-900; }
   .dark .ring-slate-100 { @apply ring-slate-800; }

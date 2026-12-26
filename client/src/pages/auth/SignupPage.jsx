@@ -133,7 +133,7 @@ export default function SignupPage() {
         acceptedTerms: values.acceptedTerms,
       });
       toast.success('Welcome to LConnect!');
-      navigate('/app/home', { replace: true });
+      navigate('/lc/feed', { replace: true });
     } catch (error) {
       if (Array.isArray(error.details)) {
         const mapped = {};

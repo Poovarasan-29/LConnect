@@ -100,7 +100,7 @@ export default function GroupDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/app/groups" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-brand-600">
+      <Link to="/lc/groups" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-brand-600">
         <ArrowLeft className="h-3.5 w-3.5" />
         Back to Groups
       </Link>
@@ -242,7 +242,7 @@ export default function GroupDetailPage() {
               <ul className="space-y-2.5 max-h-80 overflow-y-auto">
                 {members.map(({ user, role }) => (
                   <li key={user.id} className="flex items-center justify-between gap-2">
-                    <Link to={`/app/users/${user.id}`} className="flex items-center gap-2.5 min-w-0">
+                    <Link to={`/lc/users/${user.id}`} className="flex items-center gap-2.5 min-w-0">
                       <img src={user.avatar} alt={user.fullName} className="h-8 w-8 rounded-full" />
                       <span className="text-xs font-semibold text-slate-800 truncate hover:text-brand-600">
                         {user.fullName}

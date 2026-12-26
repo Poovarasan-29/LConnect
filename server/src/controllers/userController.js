@@ -57,7 +57,7 @@ export const unfollow = asyncHandler(async (req, res) => {
 });
 
 export const getFollowers = asyncHandler(async (req, res) => {
-  const { items, meta } = await listFollowers(req.params.id, {
+  const { items, meta } = await listFollowers(req.user._id, req.params.id, {
     page: req.query.page ? Number(req.query.page) : 1,
     limit: req.query.limit ? Number(req.query.limit) : 20,
   });
@@ -65,7 +65,7 @@ export const getFollowers = asyncHandler(async (req, res) => {
 });
 
 export const getFollowing = asyncHandler(async (req, res) => {
-  const { items, meta } = await listFollowing(req.params.id, {
+  const { items, meta } = await listFollowing(req.user._id, req.params.id, {
     page: req.query.page ? Number(req.query.page) : 1,
     limit: req.query.limit ? Number(req.query.limit) : 20,
   });
