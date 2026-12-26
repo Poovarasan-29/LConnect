@@ -202,8 +202,36 @@ const listConnections = async (viewerId, targetUserId, kind, { page = 1, limit =
     Follow.countDocuments(filter),
   ]);
 
+  const users = docs.map((document) => document[field]).filter(Boolean);
+  const userIds = users.map((user) => user._id);
+  const [viewerFollows, followerCounts, followingCounts] = userIds.length
+    ? await Promise.all([
+      Follow.find({ follower: viewerId, following: { $in: userIds } }).select('following').lean(),
+      Follow.aggregate([
+        { $match: { following: { $in: userIds } } },
+        { $group: { _id: '$following', count: { $sum: 1 } } },
+      ]),
+      Follow.aggregate([
+        { $match: { follower: { $in: userIds } } },
+        { $group: { _id: '$follower', count: { $sum: 1 } } },
+      ]),
+    ])
+    : [[], [], []];
+  const followedIds = new Set(viewerFollows.map((follow) => String(follow.following)));
+  const followersByUser = new Map(followerCounts.map((item) => [String(item._id), item.count]));
+  const followingByUser = new Map(followingCounts.map((item) => [String(item._id), item.count]));
+
   return {
-    items: docs.map((d) => serializePublicUser(d[field])).filter(Boolean),
+    items: users.map((user) => {
+      const id = String(user._id);
+      return {
+        ...serializePublicUser(user),
+        isSelf: id === String(viewerId),
+        isFollowing: followedIds.has(id),
+        followersCount: followersByUser.get(id) || 0,
+        followingCount: followingByUser.get(id) || 0,
+      };
+    }),
     meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   };
 };

@@ -4,7 +4,17 @@ import useOutsideClick from '../../hooks/useOutsideClick.js';
 
 const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' };
 
-export default function Modal({ open, title, description, size = 'md', onClose, children, footer }) {
+export default function Modal({
+  open,
+  title,
+  description,
+  size = 'md',
+  onClose,
+  children,
+  footer,
+  panelClassName = '',
+  contentClassName = '',
+}) {
   const ref = useOutsideClick(onClose, open);
 
   useEffect(() => {
@@ -18,8 +28,8 @@ export default function Modal({ open, title, description, size = 'md', onClose, 
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div ref={ref} role="dialog" aria-modal="true" className={`card w-full ${SIZES[size] || SIZES.md} max-h-[88vh] overflow-y-auto p-0 shadow-2xl`}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+      <div ref={ref} role="dialog" aria-modal="true" className={`card w-full ${SIZES[size] || SIZES.md} max-h-[88vh] overflow-y-auto p-0 shadow-2xl ${panelClassName}`}>
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">{title}</h2>
             {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
@@ -28,7 +38,7 @@ export default function Modal({ open, title, description, size = 'md', onClose, 
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className={`px-5 py-4 ${contentClassName}`}>{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
       </div>
     </div>

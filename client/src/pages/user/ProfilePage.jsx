@@ -194,7 +194,7 @@ export default function ProfilePage() {
                 <MoreHorizontal className="h-4 w-4" />
               </button>
               {profileMenu && (
-                <div className="absolute right-0 top-full z-20 mt-2 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                <div className="absolute right-0 top-full z-20 mt-2 w-28 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
                   <button
                     type="button"
                     onClick={() => { setProfileMenu(false); shareProfile(); }}
