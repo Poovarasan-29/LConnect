@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, UserRoundCheck, VenetianMask } from 'lucide-react';
 import api from '../../services/api.js';
+import { clearCached } from '../../services/queryCache.js';
 import { ANONYMOUS_AVATAR, POST_TYPE_LABELS } from '../../constants/assets.js';
 import { formatDate } from '../../utils/format.js';
 import CommentsSection from './CommentsSection.jsx';
@@ -37,6 +38,11 @@ export default function PostCard({
   const lock = useRef(false);
 
   useEffect(() => { if (defaultOpenComments) setShowComments(true); }, [defaultOpenComments]);
+  useEffect(() => {
+    setReactions(post.viewerReactions || []);
+    setSummary(post.reactionSummary || {});
+    setCommentCount(post.commentCount || 0);
+  }, [post.id, post.viewerReactions, post.reactionSummary, post.commentCount]);
 
   const canOpenProfile = !post.isAnonymous && Boolean(post.author?.id);
   const authorName = post.isAnonymous ? (post.isOwner ? 'Guest (You)' : 'Guest') : post.author?.name || 'Learner';
@@ -47,8 +53,13 @@ export default function PostCard({
     setSummary((current) => ({ ...current, [type]: Math.max(0, (current[type] || 0) + (wasActive ? -1 : 1)) }));
     try {
       const res = await api.post(`/posts/${post.id}/like`, { reaction: type, isAnonymous: maskReactions });
-      setReactions(res.data?.data?.viewerReactions || []);
-      setSummary(res.data?.data?.reactionSummary || {});
+      const viewerReactions = res.data?.data?.viewerReactions || [];
+      const reactionSummary = res.data?.data?.reactionSummary || {};
+      const likeCount = res.data?.data?.likeCount ?? Object.values(reactionSummary).reduce((total, count) => total + count, 0);
+      setReactions(viewerReactions);
+      setSummary(reactionSummary);
+      clearCached('feed:');
+      onUpdated?.({ ...post, viewerReactions, reactionSummary, likeCount, isLiked: viewerReactions.includes('like') });
     } catch (err) {
       setReactions((current) => (current.includes(type) ? current.filter((item) => item !== type) : [...current, type]));
       setSummary((current) => ({ ...current, [type]: Math.max(0, (current[type] || 0) + (wasActive ? 1 : -1)) }));

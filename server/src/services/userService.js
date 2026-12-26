@@ -5,8 +5,8 @@ import LearningEntry from '../models/LearningEntry.js';
 import { ACCOUNT_STATUS, ROLES } from '../constants/index.js';
 import { AppError } from '../utils/AppError.js';
 import { normalizeVisibility, serializePublicUser } from '../serializers/userSerializer.js';
-import { serializePublicPost } from '../serializers/socialSerializer.js';
 import { serializePublicLearningEntry } from '../serializers/learningSerializer.js';
+import { serializePosts } from './postService.js';
 import { computeLearningStats } from '../utils/learningStats.js';
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -141,7 +141,7 @@ export const getPublicUserProfile = async (viewerId, targetUserId) => {
     },
     ...access,
     isPrivate: false,
-    publicPosts: posts.map((p) => serializePublicPost(p, { viewerId })),
+    publicPosts: await serializePosts(posts, viewerId),
     publicLearningEntries: entries.map(serializePublicLearningEntry).filter(Boolean),
   };
 };

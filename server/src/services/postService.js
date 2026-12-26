@@ -26,7 +26,7 @@ const getReactionData = async (viewerId, postIds) => {
   return { mine: mineMap, summaries };
 };
 
-const serializePosts = async (posts, viewerId) => {
+export const serializePosts = async (posts, viewerId) => {
   const { mine, summaries } = await getReactionData(viewerId, posts.map((p) => p._id));
   return posts.map((post) => serializePublicPost(post, { viewerId, reactions: mine.get(String(post._id)) || [], reactionSummary: summaries.get(String(post._id)) || {} }));
 };

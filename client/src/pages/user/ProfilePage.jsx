@@ -134,6 +134,20 @@ export default function ProfilePage() {
 
   const { user, stats, isSelf, isFollowing, isPrivate, connectionsAllowed, publicPosts = [], publicLearningEntries = [] } = profile;
   const canEditName = values.fullName.trim().length >= 2;
+  const updateVisiblePost = (updated) => {
+    setProfile((current) => ({
+      ...current,
+      publicPosts: (current?.publicPosts || []).map((post) => (post.id === updated.id ? updated : post)),
+    }));
+    setMaskedPosts((current) => current.map((post) => (post.id === updated.id ? updated : post)));
+  };
+  const removeVisiblePost = (postId) => {
+    setProfile((current) => ({
+      ...current,
+      publicPosts: (current?.publicPosts || []).filter((post) => post.id !== postId),
+    }));
+    setMaskedPosts((current) => current.filter((post) => post.id !== postId));
+  };
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
@@ -186,7 +200,7 @@ export default function ProfilePage() {
                     onClick={() => { setProfileMenu(false); shareProfile(); }}
                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
                   >
-                    <Link2 className="h-3.5 w-3.5" />Share profile
+                    <Link2 className="h-3.5 w-3.5" />Share
                   </button>
                   {isSelf && !editMode && (
                     <button
@@ -194,7 +208,7 @@ export default function ProfilePage() {
                       onClick={() => { setEditMode(true); setProfileMenu(false); }}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
                     >
-                      <Pencil className="h-3.5 w-3.5" />Edit profile
+                      <Pencil className="h-3.5 w-3.5" />Edit
                     </button>
                   )}
                 </div>
@@ -283,7 +297,7 @@ export default function ProfilePage() {
             <div className="space-y-4">
               {publicPosts.length === 0
                 ? <div className="card p-8 text-center text-sm text-slate-500">No posts yet.</div>
-                : publicPosts.map((post) => <PostCard key={post.id} post={post} onUpdated={load} onDeleted={load} />)}
+                : publicPosts.map((post) => <PostCard key={post.id} post={post} onUpdated={updateVisiblePost} onDeleted={removeVisiblePost} />)}
             </div>
           )}
 
@@ -313,7 +327,7 @@ export default function ProfilePage() {
               </p>
               {maskedPosts.length === 0
                 ? <div className="card p-8 text-center text-sm text-slate-500">You have not posted with a mask yet.</div>
-                : maskedPosts.map((post) => <PostCard key={post.id} post={post} onUpdated={load} onDeleted={load} />)}
+                : maskedPosts.map((post) => <PostCard key={post.id} post={post} onUpdated={updateVisiblePost} onDeleted={removeVisiblePost} />)}
             </div>
           )}
         </>
