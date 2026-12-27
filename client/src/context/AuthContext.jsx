@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import api, { setUnauthorizedHandler } from '../services/api.js';
+import api, { clearAuthToken, setAuthToken, setUnauthorizedHandler } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -17,6 +17,7 @@ export function AuthProvider({ children }) {
       wasAuthenticatedRef.current = Boolean(currentUser);
       return currentUser;
     } catch {
+      clearAuthToken();
       setUser(null);
       wasAuthenticatedRef.current = false;
       return null;
@@ -34,6 +35,7 @@ export function AuthProvider({ children }) {
       if (wasAuthenticatedRef.current) {
         toast.error(message || 'Your session has expired. Please sign in again.');
       }
+      clearAuthToken();
       wasAuthenticatedRef.current = false;
       setUser(null);
     });
@@ -44,6 +46,7 @@ export function AuthProvider({ children }) {
   const signup = useCallback(async (payload) => {
     const response = await api.post('/auth/signup', payload);
     const createdUser = response.data?.data?.user || null;
+    if (response.data?.data?.token) setAuthToken(response.data.data.token);
     setUser(createdUser);
     wasAuthenticatedRef.current = Boolean(createdUser);
     return createdUser;
@@ -52,6 +55,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (payload) => {
     const response = await api.post('/auth/login', payload);
     const loggedInUser = response.data?.data?.user || null;
+    if (response.data?.data?.token) setAuthToken(response.data.data.token);
     setUser(loggedInUser);
     wasAuthenticatedRef.current = Boolean(loggedInUser);
     return loggedInUser;
@@ -61,6 +65,7 @@ export function AuthProvider({ children }) {
     try {
       await api.post('/auth/logout');
     } finally {
+      clearAuthToken();
       wasAuthenticatedRef.current = false;
       setUser(null);
     }

@@ -23,6 +23,9 @@ export const signup = asyncHandler(async (req, res) => {
 
   return sendSuccess(res, 201, 'Account created successfully. Welcome to LConnect!', {
     user: serializeSelfUser(user),
+    // Fallback for browsers that reject cross-site cookies (client and API on
+    // different sites). Sent to the authenticated caller only, over HTTPS.
+    token,
   });
 });
 
@@ -34,6 +37,9 @@ export const login = asyncHandler(async (req, res) => {
 
   return sendSuccess(res, 200, 'Signed in successfully.', {
     user: serializeSelfUser(user),
+    // Fallback for browsers that reject cross-site cookies (client and API on
+    // different sites). Sent to the authenticated caller only, over HTTPS.
+    token,
   });
 });
 

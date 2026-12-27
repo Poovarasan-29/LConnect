@@ -7,8 +7,35 @@ const readCookie = (name) => {
   return match ? decodeURIComponent(match.split('=')[1]) : '';
 };
 
+const TOKEN_STORAGE_KEY = 'lconnect_auth_token';
+
 let onUnauthorizedCallback = null;
 let csrfToken = '';
+
+const readStoredToken = () => {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+// Cookie-based sessions remain the primary mechanism. This bearer token is a
+// fallback used only when the browser refuses the cross-site auth cookie
+// (client and API hosted on different sites, e.g. two Render domains).
+let authToken = readStoredToken();
+
+export const setAuthToken = (token) => {
+  authToken = token || '';
+  try {
+    if (authToken) window.localStorage.setItem(TOKEN_STORAGE_KEY, authToken);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    /* storage unavailable (private mode) — in-memory token still works */
+  }
+};
+
+export const clearAuthToken = () => setAuthToken('');
 
 export const setUnauthorizedHandler = (handler) => {
   onUnauthorizedCallback = handler;
@@ -30,6 +57,9 @@ api.interceptors.request.use((config) => {
     if (requestToken) {
       config.headers['X-CSRF-Token'] = requestToken;
     }
+  }
+  if (authToken) {
+    config.headers.Authorization = `Bearer ${authToken}`;
   }
   return config;
 });

@@ -15,8 +15,21 @@ const safeEquals = (a, b) => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
+const readBearerToken = (req) => {
+  const header = req.get('Authorization') || '';
+  if (!header.startsWith('Bearer ')) return '';
+  return header.slice(7).trim();
+};
+
 export const verifyCsrf = (req, _res, next) => {
   if (!STATE_CHANGING_METHODS.has(req.method)) {
+    return next();
+  }
+
+  // A Bearer token is attached explicitly by our own client code and is never
+  // sent automatically by the browser, so such requests cannot be forged
+  // cross-site and have no readable cookie pair to double-submit.
+  if (!req.cookies?.[COOKIE_NAMES.AUTH_TOKEN] && readBearerToken(req)) {
     return next();
   }
 
@@ -37,8 +50,11 @@ export const verifyCsrf = (req, _res, next) => {
   return next();
 };
 
-const loadActiveUserFromCookie = async (req) => {
-  const token = req.cookies?.[COOKIE_NAMES.AUTH_TOKEN];
+const loadActiveUser = async (req) => {
+  // Preferred: HttpOnly cookie (same-site deployments).
+  // Fallback: Authorization: Bearer <token>, required when the browser blocks
+  // third-party cookies and the API is hosted on a different site.
+  const token = req.cookies?.[COOKIE_NAMES.AUTH_TOKEN] || readBearerToken(req);
   if (!token) {
     return { error: new AppError('Authentication required. Please log in.', 401, null, 'AUTH_REQUIRED') };
   }
@@ -78,7 +94,7 @@ const loadActiveUserFromCookie = async (req) => {
 };
 
 export const requireAuth = asyncHandler(async (req, res, next) => {
-  const { user, error, clearCookies } = await loadActiveUserFromCookie(req);
+  const { user, error, clearCookies } = await loadActiveUser(req);
 
   if (clearCookies) {
     clearAuthCookies(res);
@@ -93,14 +109,14 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
 });
 
 export const optionalAuth = asyncHandler(async (req, _res, next) => {
-  const token = req.cookies?.[COOKIE_NAMES.AUTH_TOKEN];
+  const token = req.cookies?.[COOKIE_NAMES.AUTH_TOKEN] || readBearerToken(req);
   if (!token) {
     req.user = null;
     return next();
   }
 
   try {
-    const { user } = await loadActiveUserFromCookie(req);
+    const { user } = await loadActiveUser(req);
     req.user = user || null;
   } catch {
     req.user = null;
