@@ -48,12 +48,18 @@ export const generateRandomToken = (bytes = 32) => crypto.randomBytes(bytes).toS
 export const hashToken = (rawToken) =>
   crypto.createHash('sha256').update(String(rawToken)).digest('hex');
 
+const getCookieOptions = () => ({
+  // Render hosts the client and API on different origins. Cross-site cookies
+  // require SameSite=None and Secure in production.
+  sameSite: env.isProduction ? 'none' : 'lax',
+  secure: env.isProduction,
+  path: '/',
+});
+
 export const setAuthCookies = (res, token) => {
   const csrfToken = generateRandomToken(24);
   const baseOptions = {
-    sameSite: 'lax',
-    secure: env.isProduction,
-    path: '/',
+    ...getCookieOptions(),
     maxAge: SEVEN_DAYS_MS,
   };
 
@@ -62,21 +68,20 @@ export const setAuthCookies = (res, token) => {
     httpOnly: true,
   });
 
-  // Readable by frontend JS so Axios sends it back in X-CSRF-Token header.
   res.cookie(COOKIE_NAMES.CSRF_TOKEN, csrfToken, {
     ...baseOptions,
     httpOnly: false,
   });
 
+  // A frontend on another origin cannot read the API domain's cookies.
+  // Expose the token so it can still send the double-submit CSRF header.
+  res.set('X-CSRF-Token', csrfToken);
+
   return csrfToken;
 };
 
 export const clearAuthCookies = (res) => {
-  const baseOptions = {
-    sameSite: 'lax',
-    secure: env.isProduction,
-    path: '/',
-  };
+  const baseOptions = getCookieOptions();
 
   res.clearCookie(COOKIE_NAMES.AUTH_TOKEN, { ...baseOptions, httpOnly: true });
   res.clearCookie(COOKIE_NAMES.CSRF_TOKEN, { ...baseOptions, httpOnly: false });

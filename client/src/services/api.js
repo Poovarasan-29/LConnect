@@ -8,6 +8,7 @@ const readCookie = (name) => {
 };
 
 let onUnauthorizedCallback = null;
+let csrfToken = '';
 
 export const setUnauthorizedHandler = (handler) => {
   onUnauthorizedCallback = handler;
@@ -25,16 +26,20 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const method = (config.method || 'get').toLowerCase();
   if (['post', 'put', 'patch', 'delete'].includes(method)) {
-    const csrfToken = readCookie('lconnect_csrf');
-    if (csrfToken) {
-      config.headers['X-CSRF-Token'] = csrfToken;
+    const requestToken = csrfToken || readCookie('lconnect_csrf');
+    if (requestToken) {
+      config.headers['X-CSRF-Token'] = requestToken;
     }
   }
   return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const responseToken = response.headers['x-csrf-token'];
+    if (responseToken) csrfToken = responseToken;
+    return response;
+  },
   (error) => {
     const statusCode = error.response?.status || 0;
     const code = error.response?.data?.code || 'NETWORK_ERROR';
