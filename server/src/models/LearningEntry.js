@@ -14,7 +14,7 @@ export const LEARNING_CATEGORIES = Object.freeze([
   'Other',
 ]);
 
-export const LEARNING_VISIBILITY = Object.freeze(['private', 'public']);
+export const LEARNING_VISIBILITY = Object.freeze(['private', 'connections', 'public']);
 
 const isSafeHttpUrl = (value) => {
   try {
@@ -83,7 +83,7 @@ const learningEntrySchema = new mongoose.Schema(
     visibility: {
       type: String,
       enum: LEARNING_VISIBILITY,
-      default: 'private',
+      default: 'public',
       index: true,
     },
     convertedPost: {

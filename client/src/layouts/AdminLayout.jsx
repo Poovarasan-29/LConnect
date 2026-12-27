@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/common/ThemeToggle.jsx';
 
 const adminNavItems = [
   { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -154,6 +155,7 @@ export default function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-3">
+              <ThemeToggle className="!h-9 !w-9 !border-slate-700 !bg-slate-800 !text-slate-200 hover:!bg-slate-700" />
               {user && (
                 <span className="hidden sm:inline text-xs font-medium text-slate-300">
                   {user.fullName}

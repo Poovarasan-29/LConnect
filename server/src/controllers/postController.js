@@ -9,6 +9,7 @@ import {
   listFeedPosts,
   listMyPosts,
   listPostComments,
+  listPostReactions,
   reportPost,
   togglePostLike,
   updatePost,
@@ -62,21 +63,36 @@ export const removePost = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, 'Post deleted.', result);
 });
 
+export const getPostReactions = asyncHandler(async (req, res) => {
+  const data = await listPostReactions(req.user._id, req.params.id, { reaction: req.query.reaction || '' });
+  return sendSuccess(res, 200, 'Reactions loaded.', data);
+});
+
 export const likeOrUnlikePost = asyncHandler(async (req, res) => {
-  const result = await togglePostLike(req.user._id, req.params.id);
+  const result = await togglePostLike(req.user._id, req.params.id, req.body.reaction, {
+    isAnonymous: Boolean(req.body?.isAnonymous),
+  });
   if (result.liked && result.postOwnerId && String(result.postOwnerId) !== String(req.user._id)) {
+    const maskedReaction = Boolean(req.body?.isAnonymous);
     await createNotification({
       recipientId: result.postOwnerId,
       actorId: req.user._id,
+      isAnonymousActor: maskedReaction,
       type: 'like',
       entityType: 'post',
       entityId: req.params.id,
-      message: `${req.user.fullName} liked your post.`,
+      // Masked reactions must never reveal the learner identity in notification text.
+      message: maskedReaction
+        ? 'Someone reacted to your post.'
+        : `${req.user.fullName} reacted to your post.`,
     });
   }
   return sendSuccess(res, 200, result.liked ? 'Post liked.' : 'Like removed.', {
     liked: result.liked,
     likeCount: result.likeCount,
+    reaction: result.reaction,
+    reactionSummary: result.reactionSummary,
+    viewerReactions: result.viewerReactions,
   });
 });
 
@@ -99,6 +115,7 @@ export const createComment = asyncHandler(async (req, res) => {
       type: 'comment',
       entityType: 'post',
       entityId: req.params.id,
+      commentId: comment.id,
       // Strict anonymous masking: NEVER reveal commenter's identity in notification text.
       message: isAnon
         ? 'Someone commented on your post.'

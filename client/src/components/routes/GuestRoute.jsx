@@ -14,7 +14,7 @@ export default function GuestRoute({ children }) {
   }
 
   if (user) {
-    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/app/home'} replace />;
+    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/lc/feed'} replace />;
   }
 
   return children;

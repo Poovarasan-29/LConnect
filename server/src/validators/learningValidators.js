@@ -58,7 +58,7 @@ const baseEntryFields = [
   body('visibility')
     .optional()
     .isIn(LEARNING_VISIBILITY)
-    .withMessage('Visibility must be private or public.'),
+    .withMessage('Select a valid visibility.'),
 ];
 
 export const createLearningValidator = baseEntryFields;

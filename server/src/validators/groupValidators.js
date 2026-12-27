@@ -35,3 +35,15 @@ export const membershipActionValidator = [
   param('userId').isMongoId().withMessage('Invalid user ID.'),
   body('action').isIn(['approve', 'reject']).withMessage('Action must be approve or reject.'),
 ];
+
+export const memberRoleValidator = [
+  param('id').isMongoId().withMessage('Invalid group ID.'),
+  param('userId').isMongoId().withMessage('Invalid user ID.'),
+  body('role').isIn(['member', 'moderator', 'admin']).withMessage('Choose a valid member role.'),
+];
+
+export const leaveGroupValidator = [
+  param('id').isMongoId().withMessage('Invalid group ID.'),
+  body('transferToUserId').optional({ values: 'null' }).isMongoId().withMessage('Invalid new owner.'),
+  body('deleteGroup').optional().isBoolean(),
+];

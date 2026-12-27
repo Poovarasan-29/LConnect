@@ -6,12 +6,18 @@ import {
   authenticateUser,
   registerUser,
   requestPasswordReset,
+  sendRegistrationOtp,
   resetPasswordWithToken,
 } from '../services/authService.js';
 
+export const sendSignupOtp = asyncHandler(async (req, res) => {
+  const result = await sendRegistrationOtp({ email: req.body.email });
+  return sendSuccess(res, 200, 'Verification code sent to your email.', result);
+});
+
 export const signup = asyncHandler(async (req, res) => {
-  const { fullName, email, password } = req.body;
-  const { user, token } = await registerUser({ fullName, email, password });
+  const { fullName, email, password, otp } = req.body;
+  const { user, token } = await registerUser({ fullName, email, password, otp });
 
   setAuthCookies(res, token);
 

@@ -1,39 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import toast from 'react-hot-toast';
-import {
-  Clock,
-  ExternalLink,
-  Globe,
-  Lock,
-  Pencil,
-  Plus,
-  Search,
-  Share2,
-  Trash2,
-} from 'lucide-react';
+import { Clock, ExternalLink, Globe, Lock, Pencil, Plus, Search, Share2, Trash2 } from 'lucide-react';
 import api from '../../services/api.js';
 import { LEARNING_CATEGORIES, getCurrentMonthString } from '../../constants/learning.js';
+import { getCached, setCached } from '../../services/queryCache.js';
+import { formatDate } from '../../utils/format.js';
+import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import LearningStatsCards from '../../components/learning/LearningStatsCards.jsx';
 import LearningCalendar from '../../components/learning/LearningCalendar.jsx';
 import LearningCategoryChart from '../../components/learning/LearningCategoryChart.jsx';
 import LearningEntryModal from '../../components/learning/LearningEntryModal.jsx';
+import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
+import ExpandableText from '../../components/common/ExpandableText.jsx';
 
 export default function LearningTrackerPage() {
-  const [entries, setEntries] = useState([]);
-  const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
-  const [stats, setStats] = useState(null);
-  const [calendar, setCalendar] = useState({ month: getCurrentMonthString(), days: [] });
+  useDocumentTitle('My Learning');
+  const cached = getCached('learning:data');
+
+  const [entries, setEntries] = useState(cached?.entries || []);
+  const [meta, setMeta] = useState(cached?.meta || { page: 1, totalPages: 1, total: 0 });
+  const [stats, setStats] = useState(cached?.stats || null);
+  const [calendar, setCalendar] = useState(cached?.calendar || { month: getCurrentMonthString(), days: [] });
   const [month, setMonth] = useState(getCurrentMonthString());
   const [filters, setFilters] = useState({ search: '', category: '', visibility: '', date: '' });
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState('');
-  const [sharingId, setSharingId] = useState('');
-  const deleteLockRef = useRef(false);
-  const shareLockRef = useRef(false);
-
+  const [loading, setLoading] = useState(!cached);
+  const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [sharingId, setSharingId] = useState('');
+  const shareLock = useRef(false);
 
   const fetchEntries = useCallback(async () => {
     const params = { page, limit: 8 };
@@ -41,265 +37,167 @@ export default function LearningTrackerPage() {
     if (filters.category) params.category = filters.category;
     if (filters.visibility) params.visibility = filters.visibility;
     if (filters.date) params.date = filters.date;
-
     const res = await api.get('/learning', { params });
-    setEntries(res.data?.data?.entries || []);
-    setMeta(res.data?.meta || { page: 1, totalPages: 1, total: 0 });
+    return { entries: res.data?.data?.entries || [], meta: res.data?.meta || { page: 1, totalPages: 1, total: 0 } };
   }, [page, filters]);
 
-  const fetchStats = useCallback(async () => {
-    const res = await api.get('/learning/stats');
-    setStats(res.data?.data?.stats || null);
-  }, []);
-
-  const fetchCalendar = useCallback(async () => {
-    const res = await api.get('/learning/calendar', { params: { month } });
-    setCalendar(res.data?.data?.calendar || { month, days: [] });
-  }, [month]);
-
   const loadAll = useCallback(async () => {
-    setLoading(true);
     try {
-      await Promise.all([fetchEntries(), fetchStats(), fetchCalendar()]);
-    } catch (error) {
-      toast.error(error.friendlyMessage || 'Could not load learning tracker data.');
+      const [entryResult, statsRes, calendarRes] = await Promise.all([
+        fetchEntries(),
+        api.get('/learning/stats'),
+        api.get('/learning/calendar', { params: { month } }),
+      ]);
+      const nextStats = statsRes.data?.data?.stats || null;
+      const nextCalendar = calendarRes.data?.data?.calendar || { month, days: [] };
+      setEntries(entryResult.entries);
+      setMeta(entryResult.meta);
+      setStats(nextStats);
+      setCalendar(nextCalendar);
+      setCached('learning:data', { ...entryResult, stats: nextStats, calendar: nextCalendar });
+      setError('');
+    } catch (err) {
+      setError(err.friendlyMessage || 'Could not load your learning log.');
     } finally {
       setLoading(false);
     }
-  }, [fetchEntries, fetchStats, fetchCalendar]);
+  }, [fetchEntries, month]);
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  useEffect(() => { loadAll(); }, [loadAll]);
 
-  const handleSaveEntry = async (payload) => {
-    if (editingEntry?.id) {
-      await api.put(`/learning/${editingEntry.id}`, payload);
-      toast.success('Learning entry updated.');
-    } else {
-      await api.post('/learning', payload);
-      toast.success('Learning entry logged!');
-    }
+  const saveEntry = async (payload) => {
+    if (editingEntry?.id) await api.put(`/learning/${editingEntry.id}`, payload);
+    else await api.post('/learning', payload);
     setEditingEntry(null);
-    await Promise.all([fetchEntries(), fetchStats(), fetchCalendar()]);
+    await loadAll();
   };
 
-  const handleShareAsPost = async (entryId) => {
-    if (shareLockRef.current) return;
-    shareLockRef.current = true;
+  const shareAsPost = async (entryId) => {
+    if (shareLock.current) return;
+    shareLock.current = true;
     setSharingId(entryId);
     try {
       await api.post(`/posts/from-learning/${entryId}`, { isAnonymous: false });
-      toast.success('Shared to your Home Feed!');
-      await fetchEntries();
-    } catch (error) {
-      toast.error(error.friendlyMessage || 'Could not share learning entry.');
+      await loadAll();
+    } catch (err) {
+      setError(err.friendlyMessage || 'Could not share this entry.');
     } finally {
-      shareLockRef.current = false;
+      shareLock.current = false;
       setSharingId('');
     }
   };
 
-  const handleDelete = async (entryId) => {
-    if (deleteLockRef.current) return;
-    if (!window.confirm('Delete this learning entry permanently?')) return;
-
-    deleteLockRef.current = true;
-    setDeletingId(entryId);
+  const removeEntry = async (entryId) => {
     try {
       await api.delete(`/learning/${entryId}`);
-      toast.success('Learning entry deleted.');
-      await Promise.all([fetchEntries(), fetchStats(), fetchCalendar()]);
-    } catch (error) {
-      toast.error(error.friendlyMessage || 'Could not delete entry.');
-    } finally {
-      deleteLockRef.current = false;
-      setDeletingId('');
+      await loadAll();
+    } catch (err) {
+      setError(err.friendlyMessage || 'Could not delete this entry.');
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-[1200px] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Learning Tracker</h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Build consistent habits by logging what you learn every day.
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">My Learning</h1>
+          <p className="mt-1 text-sm text-slate-600">Keep track of what you learn each day.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingEntry(null);
-            setModalOpen(true);
-          }}
-          className="btn-primary"
-        >
-          <Plus className="h-4 w-4" />
-          Log Learning
+        <button type="button" onClick={() => { setEditingEntry(null); setModalOpen(true); }} className="btn-primary !py-2 !text-xs">
+          <Plus className="h-4 w-4" />Log learning
         </button>
       </div>
 
       <LearningStatsCards stats={stats} />
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 space-y-4">
-          <div className="card p-4 flex flex-wrap gap-3 items-center">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+      {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
+          <div className="card flex flex-wrap items-center gap-3 p-3">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={filters.search}
-                onChange={(e) => {
-                  setFilters((p) => ({ ...p, search: e.target.value }));
-                  setPage(1);
-                }}
-                placeholder="Search title or notes..."
-                className="input-field pl-9"
+                onChange={(e) => { setFilters((p) => ({ ...p, search: e.target.value })); setPage(1); }}
+                placeholder="Search your notes"
+                className="input-field !py-2 pl-9 text-xs"
               />
             </div>
-
-            <select
-              value={filters.category}
-              onChange={(e) => {
-                setFilters((p) => ({ ...p, category: e.target.value }));
-                setPage(1);
-              }}
-              className="input-field !w-auto"
-            >
-              <option value="">All Categories</option>
-              {LEARNING_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
+            <select value={filters.category} onChange={(e) => { setFilters((p) => ({ ...p, category: e.target.value })); setPage(1); }} className="input-field !w-auto !py-2 text-xs">
+              <option value="">All topics</option>
+              {LEARNING_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
             </select>
-
-            <select
-              value={filters.visibility}
-              onChange={(e) => {
-                setFilters((p) => ({ ...p, visibility: e.target.value }));
-                setPage(1);
-              }}
-              className="input-field !w-auto"
-            >
-              <option value="">All Visibility</option>
-              <option value="private">Private</option>
-              <option value="public">Public</option>
+            <select value={filters.visibility} onChange={(e) => { setFilters((p) => ({ ...p, visibility: e.target.value })); setPage(1); }} className="input-field !w-auto !py-2 text-xs">
+              <option value="">Everything</option>
+              <option value="private">Only me</option>
+              <option value="connections">Followers &amp; following</option>
+              <option value="public">Everyone</option>
             </select>
           </div>
 
           {loading ? (
-            <div className="card p-8 text-center text-sm text-slate-500">Loading your learning log...</div>
+            <div className="space-y-3">{[0, 1, 2].map((n) => <div key={n} className="card h-32 animate-pulse bg-slate-100" />)}</div>
           ) : entries.length === 0 ? (
             <div className="card p-10 text-center">
-              <p className="text-sm font-semibold text-slate-800">No learning entries found</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Start your streak today by logging your first topic.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingEntry(null);
-                  setModalOpen(true);
-                }}
-                className="btn-primary mt-4"
-              >
-                <Plus className="h-4 w-4" />
-                Add First Entry
+              <p className="text-sm font-semibold text-slate-800">Nothing logged yet</p>
+              <p className="mt-1 text-xs text-slate-500">Add your first topic and start a streak today.</p>
+              <button type="button" onClick={() => { setEditingEntry(null); setModalOpen(true); }} className="btn-primary mt-4 !py-2 !text-xs">
+                <Plus className="h-4 w-4" />Add first entry
               </button>
             </div>
           ) : (
             <div className="space-y-4">
               {entries.map((entry) => (
-                <article key={entry.id} className="card p-5">
+                <article key={entry.id} className="card p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
-                          {entry.category}
-                        </span>
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">{entry.category}</span>
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                          {entry.visibility === 'public' ? (
-                            <>
-                              <Globe className="h-3 w-3 text-emerald-600" />
-                              Public
-                            </>
-                          ) : (
-                            <>
-                              <Lock className="h-3 w-3 text-slate-500" />
-                              Private
-                            </>
-                          )}
+                          {entry.visibility === 'public' ? <><Globe className="h-3 w-3 text-emerald-600" />Everyone</> : entry.visibility === 'connections' ? <>Followers &amp; following</> : <><Lock className="h-3 w-3 text-slate-500" />Only me</>}
                         </span>
-                        <span className="text-xs text-slate-400">{entry.learningDate}</span>
+                        <span className="text-xs text-slate-400">{formatDate(entry.learningDate)}</span>
                         {entry.timeSpentMinutes && (
-                          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                            <Clock className="h-3.5 w-3.5" />
-                            {entry.timeSpentMinutes} min
-                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Clock className="h-3.5 w-3.5" />{entry.timeSpentMinutes} min</span>
                         )}
                       </div>
                       <h3 className="text-base font-bold text-slate-900">{entry.title}</h3>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         disabled={sharingId === entry.id || Boolean(entry.convertedPostId)}
-                        onClick={() => handleShareAsPost(entry.id)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"
-                        title={entry.convertedPostId ? 'Already shared as a post' : 'Convert to public post'}
+                        onClick={() => shareAsPost(entry.id)}
+                        title={entry.convertedPostId ? 'Already shared' : 'Share to the feed'}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         <Share2 className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">
-                          {entry.convertedPostId ? 'Shared' : sharingId === entry.id ? 'Sharing...' : 'Share'}
-                        </span>
+                        <span className="hidden sm:inline">{entry.convertedPostId ? 'Shared' : sharingId === entry.id ? 'Sharing...' : 'Share'}</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingEntry(entry);
-                          setModalOpen(true);
-                        }}
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
-                        aria-label="Edit learning entry"
-                      >
+                      <button type="button" onClick={() => { setEditingEntry(entry); setModalOpen(true); }} aria-label="Edit entry" className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50">
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        disabled={deletingId === entry.id}
-                        onClick={() => handleDelete(entry.id)}
-                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
-                        aria-label="Delete learning entry"
-                      >
+                      <button type="button" onClick={() => setPendingDelete(entry.id)} aria-label="Delete entry" className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
 
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-700 whitespace-pre-line">
-                    {entry.description}
-                  </p>
+                  <ExpandableText text={entry.description} maxHeight={360} className="mt-2.5 text-sm leading-relaxed text-slate-700" />
 
                   {entry.keyTakeaways && (
-                    <div className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 border border-slate-200/60">
-                      <span className="font-semibold text-slate-900">Key Takeaways: </span>
-                      {entry.keyTakeaways}
+                    <div className="mt-3 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                      <span className="font-semibold text-slate-900">What I took away: </span>{entry.keyTakeaways}
                     </div>
                   )}
 
                   {entry.referenceUrls?.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {entry.referenceUrls.map((url) => (
-                        <a
-                          key={url}
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg bg-brand-50/70 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
-                        >
+                        <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-brand-50/70 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100">
                           <ExternalLink className="h-3 w-3" />
                           <span className="max-w-[200px] truncate">{url}</span>
                         </a>
@@ -310,27 +208,11 @@ export default function LearningTrackerPage() {
               ))}
 
               {meta.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-xs text-slate-500">
-                    Page {meta.page} of {meta.totalPages} ({meta.total} entries)
-                  </span>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-slate-500">Page {meta.page} of {meta.totalPages}</span>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => p - 1)}
-                      className="btn-secondary !py-1.5 !px-3 !text-xs"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      type="button"
-                      disabled={page >= meta.totalPages}
-                      onClick={() => setPage((p) => p + 1)}
-                      className="btn-secondary !py-1.5 !px-3 !text-xs"
-                    >
-                      Next
-                    </button>
+                    <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="btn-secondary !py-1.5 !px-3 !text-xs">Previous</button>
+                    <button type="button" disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)} className="btn-secondary !py-1.5 !px-3 !text-xs">Next</button>
                   </div>
                 </div>
               )}
@@ -338,16 +220,13 @@ export default function LearningTrackerPage() {
           )}
         </div>
 
-        <aside className="lg:col-span-4 space-y-6">
+        <aside className="space-y-5 lg:col-span-4">
           <LearningCalendar
             month={month}
             days={calendar.days}
             selectedDate={filters.date}
-            onChangeMonth={(nextMonth) => setMonth(nextMonth)}
-            onSelectDate={(dateStr) => {
-              setFilters((p) => ({ ...p, date: dateStr }));
-              setPage(1);
-            }}
+            onChangeMonth={setMonth}
+            onSelectDate={(dateStr) => { setFilters((p) => ({ ...p, date: dateStr })); setPage(1); }}
           />
           <LearningCategoryChart categoryStats={stats?.categoryStats || []} />
         </aside>
@@ -356,11 +235,17 @@ export default function LearningTrackerPage() {
       <LearningEntryModal
         isOpen={modalOpen}
         initialEntry={editingEntry}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingEntry(null);
-        }}
-        onSave={handleSaveEntry}
+        onClose={() => { setModalOpen(false); setEditingEntry(null); }}
+        onSave={saveEntry}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete entry"
+        message="This learning entry will be removed permanently. This cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={() => removeEntry(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
       />
     </div>
   );

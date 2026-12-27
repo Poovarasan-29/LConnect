@@ -11,7 +11,7 @@ const createEmptyForm = () => ({
   timeSpentMinutes: '',
   keyTakeaways: '',
   referenceUrls: [],
-  visibility: 'private',
+  visibility: 'public',
 });
 
 export default function LearningEntryModal({ isOpen, initialEntry = null, onClose, onSave }) {
@@ -204,7 +204,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
                 value={values.timeSpentMinutes}
                 onChange={(e) => setValues((p) => ({ ...p, timeSpentMinutes: e.target.value }))}
                 disabled={submitting}
-                placeholder="Optional"
+                placeholder="e.g. 45"
                 className="input-field"
               />
             </div>
@@ -228,7 +228,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <label htmlFor="entry-takeaways" className="block text-sm font-medium text-slate-700 mb-1.5">
-              Key Takeaways (optional)
+              Key Takeaways
             </label>
             <textarea
               id="entry-takeaways"
@@ -244,7 +244,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <label htmlFor="entry-url" className="block text-sm font-medium text-slate-700 mb-1.5">
-              Reference URLs (optional, max 5)
+              Links you used
             </label>
             <div className="flex gap-2">
               <input
@@ -295,10 +295,11 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
 
           <div>
             <span className="block text-sm font-medium text-slate-700 mb-2">Visibility</span>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { value: 'private', label: 'Private', desc: 'Only visible to you', icon: Lock },
-                { value: 'public', label: 'Public', desc: 'Shown on your profile', icon: Globe },
+                { value: 'private', label: 'Only me', desc: 'Only visible to you', icon: Lock },
+                { value: 'connections', label: 'Connections', desc: 'Followers and following', icon: Globe },
+                { value: 'public', label: 'Everyone', desc: 'Shown to all learners', icon: Globe },
               ].map(({ value, label, desc, icon: Icon }) => {
                 const active = values.visibility === value;
                 return (
@@ -332,6 +333,7 @@ export default function LearningEntryModal({ isOpen, initialEntry = null, onClos
               type="submit"
               loading={submitting}
               loadingText={isEdit ? 'Saving...' : 'Logging...'}
+              disabled={submitting || values.title.trim().length < 3 || values.description.trim().length < 10 || !values.learningDate}
               className="btn-primary"
             >
               {isEdit ? 'Save Changes' : 'Log Learning Entry'}

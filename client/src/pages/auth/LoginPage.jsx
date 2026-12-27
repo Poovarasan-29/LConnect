@@ -49,7 +49,7 @@ export default function LoginPage() {
       });
       toast.success(`Welcome back, ${user.fullName}!`);
       const redirectTo =
-        location.state?.from || (user.role === 'admin' ? '/admin/dashboard' : '/app/home');
+        location.state?.from || (user.role === 'admin' ? '/admin/dashboard' : '/lc/feed');
       navigate(redirectTo, { replace: true });
     } catch (error) {
       setFormError(error.friendlyMessage || 'Invalid email or password.');

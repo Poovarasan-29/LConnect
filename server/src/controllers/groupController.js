@@ -2,11 +2,14 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { ROLES } from '../constants/index.js';
 import {
+  changeMemberRole,
   createGroup,
   createGroupPost,
+  deleteOwnedGroup,
   getGroupDetails,
   joinGroup,
   leaveGroup,
+  listGroupMembers,
   listGroupPosts,
   listGroups,
   reviewMembershipRequest,
@@ -57,8 +60,34 @@ export const join = asyncHandler(async (req, res) => {
 });
 
 export const leave = asyncHandler(async (req, res) => {
-  const result = await leaveGroup(req.user._id, req.params.id);
-  return sendSuccess(res, 200, 'You left the group.', result);
+  const result = await leaveGroup(req.user._id, req.params.id, {
+    transferToUserId: req.body?.transferToUserId || null,
+    deleteGroup: Boolean(req.body?.deleteGroup),
+  });
+  return sendSuccess(
+    res,
+    200,
+    result.groupDeleted ? 'Group deleted.' : 'You left the group.',
+    result
+  );
+});
+
+export const removeGroup = asyncHandler(async (req, res) => {
+  const result = await deleteOwnedGroup(req.user._id, req.params.id);
+  return sendSuccess(res, 200, 'Group deleted.', result);
+});
+
+export const setMemberRole = asyncHandler(async (req, res) => {
+  const result = await changeMemberRole(req.user._id, req.params.id, req.params.userId, req.body.role);
+  return sendSuccess(res, 200, 'Member role updated.', result);
+});
+
+export const getMembers = asyncHandler(async (req, res) => {
+  const { items, meta } = await listGroupMembers(req.user._id, req.params.id, {
+    page: req.query.page ? Number(req.query.page) : 1,
+    limit: req.query.limit ? Number(req.query.limit) : 24,
+  });
+  return sendSuccess(res, 200, 'Members loaded.', { members: items }, meta);
 });
 
 export const reviewRequest = asyncHandler(async (req, res) => {

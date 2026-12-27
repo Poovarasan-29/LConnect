@@ -29,7 +29,7 @@ EMAIL_PASS=your_gmail_app_password
 EMAIL_FROM=LConnect <your_email@gmail.com>
 SEED_ADMIN_NAME=Platform Admin
 SEED_ADMIN_EMAIL=admin@example.com
-SEED_ADMIN_PASSWORD=<8-to-16-char-strong-password>
+SEED_ADMIN_PASSWORD=<8-to-16-chars-with-letter-number-special>
 ```
 
 ### 2. Install Dependencies

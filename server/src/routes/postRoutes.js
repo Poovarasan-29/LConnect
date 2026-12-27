@@ -6,6 +6,7 @@ import {
   getComments,
   getFeed,
   getMyPosts,
+  getPostReactions,
   getSinglePost,
   likeOrUnlikePost,
   publishFromLearning,
@@ -22,6 +23,7 @@ import {
   listPostsValidator,
   postIdValidator,
   reportPostValidator,
+  reactionValidator,
   updatePostValidator,
 } from '../validators/socialValidators.js';
 
@@ -33,6 +35,7 @@ router.get('/', listPostsValidator, validateRequest, getFeed);
 router.get('/mine', getMyPosts);
 router.get('/:id', postIdValidator, validateRequest, getSinglePost);
 router.get('/:id/comments', postIdValidator, validateRequest, getComments);
+router.get('/:id/reactions', postIdValidator, validateRequest, getPostReactions);
 
 router.post('/', verifyCsrf, writeLimiter, createPostValidator, validateRequest, publishPost);
 router.post(
@@ -45,7 +48,7 @@ router.post(
 );
 router.put('/:id', verifyCsrf, writeLimiter, updatePostValidator, validateRequest, editPost);
 router.delete('/:id', verifyCsrf, writeLimiter, postIdValidator, validateRequest, removePost);
-router.post('/:id/like', verifyCsrf, writeLimiter, postIdValidator, validateRequest, likeOrUnlikePost);
+router.post('/:id/like', verifyCsrf, writeLimiter, reactionValidator, validateRequest, likeOrUnlikePost);
 router.post('/:id/comments', verifyCsrf, writeLimiter, createCommentValidator, validateRequest, createComment);
 router.post('/:id/report', verifyCsrf, writeLimiter, reportPostValidator, validateRequest, submitPostReport);
 

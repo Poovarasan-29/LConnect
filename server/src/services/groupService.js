@@ -96,26 +96,25 @@ export const getGroupDetails = async (viewerId, groupId) => {
     : null;
 
   const isMember = membership?.status === 'active';
+  const isOwner = isMember && membership?.role === 'admin';
   const isManager = isMember && ['admin', 'moderator'].includes(membership?.role);
 
-  let members = [];
   let pendingRequests = [];
 
-  if (group.visibility === 'public' || isMember) {
-    const memberDocs = await GroupMembership.find({ group: groupId, status: 'active' })
-      .sort({ role: 1, createdAt: 1 })
-      .limit(40)
-      .populate('user', 'fullName avatar bio')
-      .lean();
+  // The member list is open to every signed-in learner, even for private groups.
+  const memberDocs = await GroupMembership.find({ group: groupId, status: 'active' })
+    .sort({ role: 1, createdAt: 1 })
+    .limit(60)
+    .populate('user', 'fullName avatar bio')
+    .lean();
 
-    members = memberDocs
-      .filter((m) => m.user)
-      .map((m) => ({
-        user: serializePublicUser(m.user),
-        role: m.role,
-        joinedAt: m.createdAt,
-      }));
-  }
+  const members = memberDocs
+    .filter((m) => m.user)
+    .map((m) => ({
+      user: serializePublicUser(m.user),
+      role: m.role,
+      joinedAt: m.createdAt,
+    }));
 
   if (isManager) {
     const pendingDocs = await GroupMembership.find({ group: groupId, status: 'pending' })
@@ -135,6 +134,7 @@ export const getGroupDetails = async (viewerId, groupId) => {
     group: serializeGroup(group, membership),
     canViewPosts: group.visibility === 'public' || isMember,
     isManager,
+    isOwner,
     members,
     pendingRequests,
   };
@@ -157,7 +157,15 @@ export const updateGroup = async (userId, groupId, payload, isPlatformAdmin = fa
   if (payload.description) group.description = payload.description.trim();
   if (payload.category) group.category = payload.category;
   if (payload.coverImage) group.coverImage = payload.coverImage;
-  if (payload.visibility) group.visibility = payload.visibility;
+
+  // Switching a group between public and private is an owner-only decision.
+  if (payload.visibility && payload.visibility !== group.visibility) {
+    const isOwner = membership?.role === 'admin';
+    if (!isOwner && !isPlatformAdmin) {
+      throw new AppError('Only the group owner can change who may see this group.', 403, null, 'FORBIDDEN');
+    }
+    group.visibility = payload.visibility;
+  }
 
   await group.save();
   return serializeGroup(group, membership);
@@ -222,7 +230,7 @@ export const joinGroup = async (userId, groupId) => {
   return { status };
 };
 
-export const leaveGroup = async (userId, groupId) => {
+export const leaveGroup = async (userId, groupId, { transferToUserId = null, deleteGroup = false } = {}) => {
   const membership = await GroupMembership.findOne({ group: groupId, user: userId });
   if (!membership) {
     throw new AppError('You are not a member of this group.', 404, null, 'NOT_MEMBER');
@@ -235,13 +243,58 @@ export const leaveGroup = async (userId, groupId) => {
       status: 'active',
       user: { $ne: userId },
     });
+
     if (otherAdminCount === 0) {
-      throw new AppError(
-        'As the only group administrator, you cannot leave this group.',
-        400,
-        null,
-        'SOLE_ADMIN'
-      );
+      // The last owner must either hand the group to someone else or delete it.
+      if (deleteGroup) {
+        await deleteGroupCascade(groupId);
+        return { left: true, groupDeleted: true };
+      }
+
+      if (!transferToUserId) {
+        const candidates = await GroupMembership.find({
+          group: groupId,
+          status: 'active',
+          user: { $ne: userId },
+        })
+          .sort({ role: 1, createdAt: 1 })
+          .limit(20)
+          .populate('user', 'fullName avatar')
+          .lean();
+
+        throw new AppError(
+          'You are the group owner. Choose a new owner or delete the group before leaving.',
+          409,
+          {
+            candidates: candidates
+              .filter((m) => m.user)
+              .map((m) => ({ ...serializePublicUser(m.user), role: m.role })),
+          },
+          'OWNER_ACTION_REQUIRED'
+        );
+      }
+
+      const successor = await GroupMembership.findOne({
+        group: groupId,
+        user: transferToUserId,
+        status: 'active',
+      });
+      if (!successor) {
+        throw new AppError('Choose an active member to become the new owner.', 400, null, 'INVALID_SUCCESSOR');
+      }
+
+      successor.role = 'admin';
+      await successor.save();
+
+      const group = await Group.findById(groupId).select('name').lean();
+      await createNotification({
+        recipientId: transferToUserId,
+        actorId: userId,
+        type: 'group_approved',
+        entityType: 'group',
+        entityId: groupId,
+        message: `You are now the owner of ${group?.name || 'a group'}.`,
+      });
     }
   }
 
@@ -260,7 +313,50 @@ export const leaveGroup = async (userId, groupId) => {
     }
   }
 
-  return { left: true };
+  return { left: true, groupDeleted: false };
+};
+
+export const deleteOwnedGroup = async (userId, groupId) => {
+  const owner = await GroupMembership.exists({ group: groupId, user: userId, status: 'active', role: 'admin' });
+  if (!owner) throw new AppError('Only the group owner can delete this group.', 403, null, 'FORBIDDEN');
+  await deleteGroupCascade(groupId);
+  return { deletedId: String(groupId) };
+};
+
+// Owners promote trusted members to moderator so invitations and requests can be shared.
+export const changeMemberRole = async (actorId, groupId, targetUserId, role) => {
+  const owner = await GroupMembership.findOne({ group: groupId, user: actorId, status: 'active', role: 'admin' });
+  if (!owner) throw new AppError('Only the group owner can change member roles.', 403, null, 'FORBIDDEN');
+  if (String(actorId) === String(targetUserId)) throw new AppError('You cannot change your own role.', 400, null, 'INVALID_TARGET');
+
+  const target = await GroupMembership.findOne({ group: groupId, user: targetUserId, status: 'active' });
+  if (!target) throw new AppError('Active member not found in this group.', 404, null, 'NOT_FOUND');
+
+  target.role = role;
+  await target.save();
+  return { userId: String(targetUserId), role: target.role };
+};
+
+export const listGroupMembers = async (viewerId, groupId, { page = 1, limit = 24 } = {}) => {
+  const group = await Group.findById(groupId).select('visibility').lean();
+  if (!group) throw new AppError('Group not found.', 404, null, 'NOT_FOUND');
+
+  const [docs, total] = await Promise.all([
+    GroupMembership.find({ group: groupId, status: 'active' })
+      .sort({ role: 1, createdAt: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate('user', 'fullName avatar bio')
+      .lean(),
+    GroupMembership.countDocuments({ group: groupId, status: 'active' }),
+  ]);
+
+  return {
+    items: docs
+      .filter((m) => m.user)
+      .map((m) => ({ user: serializePublicUser(m.user), role: m.role, joinedAt: m.createdAt })),
+    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  };
 };
 
 export const reviewMembershipRequest = async (actorId, groupId, targetUserId, action) => {

@@ -37,6 +37,7 @@ export const createPostValidator = [
     .isArray({ max: 8 })
     .withMessage('You can add up to 8 hashtags.'),
   body('isAnonymous').optional().isBoolean().withMessage('isAnonymous must be a boolean.'),
+  body('visibility').optional().isIn(['public', 'connections', 'private']).withMessage('Select a valid visibility.'),
 ];
 
 export const updatePostValidator = [
@@ -58,6 +59,8 @@ export const updatePostValidator = [
       return true;
     }),
   body('hashtags').optional().isArray({ max: 8 }),
+  body('isAnonymous').optional().isBoolean(),
+  body('visibility').optional().isIn(['public', 'connections', 'private']).withMessage('Select a valid visibility.'),
 ];
 
 export const listPostsValidator = [
@@ -82,6 +85,12 @@ export const createCommentValidator = [
   body('parentCommentId').optional({ values: 'null' }).isMongoId(),
 ];
 
+export const reactionValidator = [
+  param('id').isMongoId().withMessage('Invalid post ID.'),
+  body('reaction').isIn(['like', 'love', 'celebrate', 'insightful', 'funny']).withMessage('Select a supported reaction.'),
+  body('isAnonymous').optional().isBoolean(),
+];
+
 export const updateCommentValidator = [
   param('id').isMongoId().withMessage('Invalid comment ID.'),
   body('content')
@@ -103,7 +112,9 @@ export const reportPostValidator = [
 export const userIdValidator = [param('id').isMongoId().withMessage('Invalid user ID.')];
 
 export const updateProfileValidator = [
+  // Optional so privacy-only updates from Settings do not require resending the whole profile.
   body('fullName')
+    .optional()
     .trim()
     .notEmpty()
     .withMessage('Full name is required.')
@@ -131,4 +142,6 @@ export const updateProfileValidator = [
       return true;
     }),
   body('avatar').optional().isIn(ALLOWED_AVATARS).withMessage('Please select a valid predefined avatar.'),
+  body('profileVisibility').optional().isIn(['everyone', 'trusted', 'nobody', 'public', 'private']),
+  body('connectionsVisibility').optional().isIn(['everyone', 'trusted', 'nobody']),
 ];

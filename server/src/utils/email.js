@@ -16,6 +16,12 @@ const getTransporter = () => {
       host: env.email.host,
       port: env.email.port,
       secure: env.email.port === 465,
+      requireTLS: env.email.port !== 465,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+      disableFileAccess: true,
+      disableUrlAccess: true,
       auth: {
         user: env.email.user,
         pass: env.email.pass,
@@ -37,9 +43,14 @@ export const sendEmail = async ({ to, subject, text, html }) => {
     throw new Error('Email service is not configured.');
   }
 
+  const normalizedRecipient = String(to || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedRecipient)) {
+    throw new Error('Email recipient is invalid.');
+  }
+
   await client.sendMail({
     from: env.email.from,
-    to,
+    to: normalizedRecipient,
     subject,
     text,
     html,

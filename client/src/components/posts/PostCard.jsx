@@ -1,177 +1,172 @@
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  ExternalLink,
-  Flag,
-  Heart,
-  MessageCircle,
-  Pencil,
-  Share2,
-  Trash2,
-} from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useEffect, useRef, useState } from 'react';
+import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, UserRoundCheck, VenetianMask } from 'lucide-react';
 import api from '../../services/api.js';
+import { clearCached } from '../../services/queryCache.js';
 import { ANONYMOUS_AVATAR, POST_TYPE_LABELS } from '../../constants/assets.js';
+import { formatDate } from '../../utils/format.js';
 import CommentsSection from './CommentsSection.jsx';
 import ReportModal from './ReportModal.jsx';
+import ReactionBar from './ReactionBar.jsx';
+import ReactorsModal from './ReactorsModal.jsx';
+import ConfirmDialog from '../common/ConfirmDialog.jsx';
+import ExpandableText from '../common/ExpandableText.jsx';
+import ProfilePopover from '../user/ProfilePopover.jsx';
 
-export default function PostCard({ post, onUpdated, onDeleted, onHashtagClick }) {
-  const [liked, setLiked] = useState(Boolean(post.isLiked));
-  const [likeCount, setLikeCount] = useState(post.likeCount || 0);
+export default function PostCard({
+  post,
+  onUpdated,
+  onDeleted,
+  onHashtagClick,
+  defaultOpenComments = false,
+  highlightCommentId = '',
+}) {
+  const [reactions, setReactions] = useState(post.viewerReactions || []);
+  const [summary, setSummary] = useState(post.reactionSummary || {});
   const [commentCount, setCommentCount] = useState(post.commentCount || 0);
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(defaultOpenComments);
+  const [maskReactions, setMaskReactions] = useState(false);
+  const [showReactors, setShowReactors] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(post.content || '');
-  const [reportOpen, setReportOpen] = useState(false);
+  const [editMask, setEditMask] = useState(post.isAnonymous);
+  const [editVisibility, setEditVisibility] = useState(post.visibility || 'public');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [report, setReport] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const lock = useRef(false);
 
-  const likeLockRef = useRef(false);
-  const actionLockRef = useRef(false);
-  const [liking, setLiking] = useState(false);
-  const [savingEdit, setSavingEdit] = useState(false);
+  useEffect(() => { if (defaultOpenComments) setShowComments(true); }, [defaultOpenComments]);
+  useEffect(() => {
+    setReactions(post.viewerReactions || []);
+    setSummary(post.reactionSummary || {});
+    setCommentCount(post.commentCount || 0);
+  }, [post.id, post.viewerReactions, post.reactionSummary, post.commentCount]);
 
-  const canLinkAuthor = !post.isAnonymous && Boolean(post.author?.id);
-  const avatarSrc = post.isAnonymous
-    ? ANONYMOUS_AVATAR
-    : post.author?.avatar || '/avatars/avatar-1.svg';
+  const canOpenProfile = !post.isAnonymous && Boolean(post.author?.id);
+  const authorName = post.isAnonymous ? (post.isOwner ? 'Guest (You)' : 'Guest') : post.author?.name || 'Learner';
 
-  const handleToggleLike = async () => {
-    if (likeLockRef.current) return;
-    likeLockRef.current = true;
-    setLiking(true);
+  const react = async (type) => {
+    const wasActive = reactions.includes(type);
+    setReactions((current) => (current.includes(type) ? current.filter((item) => item !== type) : [...current, type]));
+    setSummary((current) => ({ ...current, [type]: Math.max(0, (current[type] || 0) + (wasActive ? -1 : 1)) }));
     try {
-      const res = await api.post(`/posts/${post.id}/like`);
-      setLiked(Boolean(res.data?.data?.liked));
-      setLikeCount(res.data?.data?.likeCount ?? likeCount);
+      const res = await api.post(`/posts/${post.id}/like`, { reaction: type, isAnonymous: maskReactions });
+      const viewerReactions = res.data?.data?.viewerReactions || [];
+      const reactionSummary = res.data?.data?.reactionSummary || {};
+      const likeCount = res.data?.data?.likeCount ?? Object.values(reactionSummary).reduce((total, count) => total + count, 0);
+      setReactions(viewerReactions);
+      setSummary(reactionSummary);
+      clearCached('feed:');
+      onUpdated?.({ ...post, viewerReactions, reactionSummary, likeCount, isLiked: viewerReactions.includes('like') });
     } catch (err) {
-      toast.error(err.friendlyMessage || 'Could not update like.');
-    } finally {
-      likeLockRef.current = false;
-      setLiking(false);
+      setReactions((current) => (current.includes(type) ? current.filter((item) => item !== type) : [...current, type]));
+      setSummary((current) => ({ ...current, [type]: Math.max(0, (current[type] || 0) + (wasActive ? 1 : -1)) }));
+      setError(err.friendlyMessage || 'Could not save your reaction.');
     }
   };
 
-  const handleShare = async () => {
-    const shareUrl = `${window.location.origin}/app/home?post=${post.id}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success('Post link copied!');
-    } catch {
-      toast(shareUrl);
-    }
-  };
-
-  const handleSaveEdit = async () => {
-    if (actionLockRef.current || editContent.trim().length < 5) {
-      toast.error('Post content must be at least 5 characters.');
-      return;
-    }
-    actionLockRef.current = true;
-    setSavingEdit(true);
+  const save = async () => {
+    if (lock.current || editContent.trim().length < 5) return;
+    lock.current = true;
     try {
       const res = await api.put(`/posts/${post.id}`, {
         content: editContent.trim(),
         postType: post.postType,
         externalUrl: post.externalUrl,
         hashtags: post.hashtags,
+        isAnonymous: editMask,
+        visibility: editVisibility,
       });
-      if (res.data?.data?.post && onUpdated) {
-        onUpdated(res.data.data.post);
-      }
+      onUpdated?.(res.data.data.post);
       setEditing(false);
-      toast.success('Post updated.');
     } catch (err) {
-      toast.error(err.friendlyMessage || 'Could not update post.');
+      setError(err.friendlyMessage || 'Could not save changes.');
     } finally {
-      actionLockRef.current = false;
-      setSavingEdit(false);
+      lock.current = false;
     }
   };
 
-  const handleDelete = async () => {
-    if (actionLockRef.current) return;
-    if (!window.confirm('Delete this post permanently?')) return;
-    actionLockRef.current = true;
+  const cancelEdit = () => {
+    setEditContent(post.content || '');
+    setEditMask(post.isAnonymous);
+    setEditVisibility(post.visibility || 'public');
+    setEditing(false);
+  };
+
+  const remove = async () => {
     try {
       await api.delete(`/posts/${post.id}`);
-      toast.success('Post deleted.');
       onDeleted?.(post.id);
     } catch (err) {
-      toast.error(err.friendlyMessage || 'Could not delete post.');
-    } finally {
-      actionLockRef.current = false;
+      setError(err.friendlyMessage || 'Could not delete this post.');
+    }
+  };
+
+  const share = async () => {
+    const url = `${window.location.origin}/lc/feed?post=${post.id}`;
+    if (navigator.share) {
+      await navigator.share({ title: 'LConnect post', url }).catch(() => {});
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice('Link copied');
+      window.setTimeout(() => setNotice(''), 1800);
+    } catch {
+      setNotice('');
     }
   };
 
   return (
-    <article className="card p-5">
+    <article className="card p-4 sm:p-5">
+      {error && <p className="mb-3 text-xs text-rose-600">{error}</p>}
+
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src={avatarSrc}
-            alt={post.author?.name || 'Guest'}
-            className="h-10 w-10 rounded-full shrink-0 ring-1 ring-slate-200"
-          />
+        <div className="relative flex min-w-0 items-center gap-3">
+          <button type="button" disabled={!canOpenProfile} onClick={() => canOpenProfile && setPreview((v) => !v)}>
+            <img
+              src={post.isAnonymous ? ANONYMOUS_AVATAR : post.author?.avatar || '/avatars/avatar-1.svg'}
+              alt=""
+              className="h-10 w-10 rounded-full"
+            />
+          </button>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {canLinkAuthor ? (
-                <Link
-                  to={`/app/users/${post.author.id}`}
-                  className="text-sm font-bold text-slate-900 hover:text-brand-600 truncate"
-                >
-                  {post.author.name}
-                </Link>
-              ) : (
-                <span className="text-sm font-bold text-slate-800">
-                  {post.author?.name || 'Guest'}
-                </span>
+            <button
+              type="button"
+              disabled={!canOpenProfile}
+              onClick={() => canOpenProfile && setPreview((v) => !v)}
+              className="truncate text-sm font-bold text-slate-900"
+            >
+              {authorName}
+            </button>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+              <span>{formatDate(post.createdAt)}</span>
+              <span>{POST_TYPE_LABELS[post.postType]}</span>
+              {post.visibility === 'private' && (
+                <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Only me</span>
               )}
-              {post.isAnonymous && (
-                <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
-                  Anonymous
-                </span>
+              {post.visibility === 'connections' && (
+                <span className="inline-flex items-center gap-1"><UserRoundCheck className="h-3 w-3" /> Followers &amp; following</span>
               )}
-              <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-semibold text-brand-700">
-                {POST_TYPE_LABELS[post.postType] || 'Learning Update'}
-              </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {new Date(post.createdAt).toLocaleString()}
-              {post.group?.name ? ` · in ${post.group.name}` : ''}
-            </p>
           </div>
+          {preview && canOpenProfile && <ProfilePopover user={post.author} onClose={() => setPreview(false)} />}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center">
           {post.isOwner ? (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditContent(post.content);
-                  setEditing((v) => !v);
-                }}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                aria-label="Edit post"
-              >
+              <button type="button" onClick={() => setEditing((v) => !v)} aria-label="Edit post" className="rounded-lg p-2 text-slate-400 hover:text-slate-700">
                 <Pencil className="h-4 w-4" />
               </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                aria-label="Delete post"
-              >
+              <button type="button" onClick={() => setConfirmDelete(true)} aria-label="Delete post" className="rounded-lg p-2 text-slate-400 hover:text-rose-600">
                 <Trash2 className="h-4 w-4" />
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => setReportOpen(true)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-              aria-label="Report post"
-              title="Report post"
-            >
+            <button type="button" onClick={() => setReport(true)} aria-label="Report post" className="rounded-lg p-2 text-slate-400 hover:text-slate-700">
               <Flag className="h-4 w-4" />
             </button>
           )}
@@ -181,103 +176,79 @@ export default function PostCard({ post, onUpdated, onDeleted, onHashtagClick })
       {editing ? (
         <div className="mt-3 space-y-2">
           <textarea
-            rows={3}
-            maxLength={3000}
+            rows={5}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
-            className="input-field"
+            maxLength={3000}
+            className="input-field resize-y overflow-hidden"
+            style={{ scrollbarWidth: 'none' }}
           />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="btn-secondary !py-1.5 !px-3 !text-xs">
-              Cancel
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setEditMask((v) => !v)} className={`btn-secondary !py-1.5 !text-xs ${editMask ? '!text-brand-600' : ''}`}>
+              <VenetianMask className="h-4 w-4" />
+              {editMask ? 'Name hidden' : 'Show my name'}
             </button>
-            <button
-              type="button"
-              disabled={savingEdit}
-              onClick={handleSaveEdit}
-              className="btn-primary !py-1.5 !px-3 !text-xs"
-            >
-              {savingEdit ? 'Saving...' : 'Save Changes'}
-            </button>
+            <select value={editVisibility} onChange={(e) => setEditVisibility(e.target.value)} className="btn-secondary !py-1.5 !text-xs">
+              <option value="public">Everyone</option>
+              <option value="connections">Followers &amp; following</option>
+              <option value="private">Only me</option>
+            </select>
+            <div className="ml-auto flex gap-2">
+              <button type="button" onClick={cancelEdit} className="btn-secondary !py-1.5 !text-xs">Cancel</button>
+              <button type="button" onClick={save} disabled={editContent.trim().length < 5} className="btn-primary !py-1.5 !text-xs">Save</button>
+            </div>
           </div>
         </div>
       ) : (
-        <p className="mt-3 text-sm leading-relaxed text-slate-800 whitespace-pre-line">{post.content}</p>
+        <ExpandableText text={post.content} maxHeight={360} className="mt-4 text-sm leading-6 text-slate-800" />
       )}
 
       {post.externalUrl && (
-        <a
-          href={post.externalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
-        >
-          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+        <a href={post.externalUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex max-w-full items-center gap-1 text-xs text-brand-600">
+          <ExternalLink className="h-4 w-4" />
           <span className="truncate">{post.externalUrl}</span>
         </a>
       )}
 
       {post.hashtags?.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           {post.hashtags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => onHashtagClick?.(tag)}
-              className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700"
-            >
-              #{tag}
-            </button>
+            <button key={tag} type="button" onClick={() => onHashtagClick?.(tag)} className="text-xs text-brand-600">#{tag}</button>
           ))}
         </div>
       )}
 
-      <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
-        <button
-          type="button"
-          onClick={handleToggleLike}
-          disabled={liking}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
-            liked
-              ? 'bg-rose-50 text-rose-600'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} />
-          <span>{likeCount}</span>
-        </button>
+      <ReactionBar
+        summary={summary}
+        viewerReactions={reactions}
+        commentCount={commentCount}
+        masked={maskReactions}
+        onToggleMask={() => setMaskReactions((v) => !v)}
+        onReact={react}
+        onOpenComments={() => setShowComments((v) => !v)}
+        onOpenReactors={() => setShowReactors(true)}
+        onShare={share}
+      />
 
-        <button
-          type="button"
-          onClick={() => setShowComments((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
-        >
-          <MessageCircle className="h-4 w-4" />
-          <span>{commentCount}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleShare}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-        >
-          <Share2 className="h-3.5 w-3.5" />
-          <span>Share</span>
-        </button>
-      </div>
+      {notice && <p className="mt-1 text-[11px] text-emerald-600">{notice}</p>}
 
       {showComments && (
         <CommentsSection
           postId={post.id}
+          highlightCommentId={highlightCommentId}
           onCountChange={(delta) => setCommentCount((c) => Math.max(0, c + delta))}
         />
       )}
 
-      <ReportModal
-        isOpen={reportOpen}
-        endpoint={`/posts/${post.id}/report`}
-        title="Report Post"
-        onClose={() => setReportOpen(false)}
+      <ReactorsModal open={showReactors} postId={post.id} initialSummary={summary} onClose={() => setShowReactors(false)} />
+      <ReportModal isOpen={report} endpoint={`/posts/${post.id}/report`} title="Report post" onClose={() => setReport(false)} />
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete post"
+        message="This post, its comments and reactions will be removed for everyone. This cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={remove}
+        onClose={() => setConfirmDelete(false)}
       />
     </article>
   );

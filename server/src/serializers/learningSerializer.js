@@ -22,7 +22,7 @@ export const serializeLearningEntry = (entry) => {
  * Rejects private records defensively even if a caller forgets to filter.
  */
 export const serializePublicLearningEntry = (entry) => {
-  if (!entry || entry.visibility !== 'public') {
+  if (!entry || !['public', 'connections'].includes(entry.visibility)) {
     return null;
   }
 

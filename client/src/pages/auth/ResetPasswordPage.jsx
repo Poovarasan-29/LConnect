@@ -6,6 +6,7 @@ import PasswordInput from '../../components/auth/PasswordInput.jsx';
 import PasswordRules from '../../components/auth/PasswordRules.jsx';
 import LoadingButton from '../../components/common/LoadingButton.jsx';
 import api from '../../services/api.js';
+import { getPasswordError } from '../../utils/password.js';
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -19,11 +20,7 @@ export default function ResetPasswordPage() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const passwordError = !password
-    ? 'New password is required.'
-    : password.length < 8 || password.length > 16
-      ? 'Password must be between 8 and 16 characters.'
-      : '';
+  const passwordError = getPasswordError(password, 'New password is required.');
   const confirmError = !confirmPassword
     ? 'Confirm your new password.'
     : confirmPassword !== password
