@@ -11,7 +11,7 @@ import { serializePublicComment, serializePublicPost } from '../serializers/soci
 
 const normalizeHashtags = (tags) => Array.from(new Set((Array.isArray(tags) ? tags : [])
   .map((tag) => String(tag || '').trim().replace(/^#+/, '').toLowerCase().replace(/[^a-z0-9_-]/g, ''))
-  .filter((tag) => tag.length >= 2 && tag.length <= 30))).slice(0, 8);
+  .filter((tag) => tag.length >= 1 && tag.length <= 30))).slice(0, 8);
 
 const getReactionData = async (viewerId, postIds) => {
   if (!postIds.length) return { mine: new Map(), summaries: new Map() };

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, UserRoundCheck, VenetianMask } from 'lucide-react';
+import { ExternalLink, Flag, Globe, Lock, Pencil, Trash2, UserRoundCheck } from 'lucide-react';
 import api from '../../services/api.js';
 import { clearCached } from '../../services/queryCache.js';
-import { ANONYMOUS_AVATAR, POST_TYPE_LABELS } from '../../constants/assets.js';
+import { POST_TYPE_LABELS } from '../../constants/assets.js';
 import { formatDate } from '../../utils/format.js';
 import CommentsSection from './CommentsSection.jsx';
 import ReportModal from './ReportModal.jsx';
@@ -10,6 +10,7 @@ import ReactionBar from './ReactionBar.jsx';
 import ReactorsModal from './ReactorsModal.jsx';
 import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import ExpandableText from '../common/ExpandableText.jsx';
+import MaskIcon from '../common/MaskIcon.jsx';
 import ProfilePopover from '../user/ProfilePopover.jsx';
 
 export default function PostCard({
@@ -126,11 +127,11 @@ export default function PostCard({
       <div className="flex items-start justify-between gap-3">
         <div className="relative flex min-w-0 items-center gap-3">
           <button type="button" disabled={!canOpenProfile} onClick={() => canOpenProfile && setPreview((v) => !v)}>
-            <img
-              src={post.isAnonymous ? ANONYMOUS_AVATAR : post.author?.avatar || '/avatars/avatar-1.svg'}
-              alt=""
-              className="h-10 w-10 rounded-full"
-            />
+            {post.isAnonymous ? (
+              <MaskIcon className="h-10 w-10" title="Anonymous profile" />
+            ) : (
+              <img src={post.author?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-10 w-10 rounded-full" />
+            )}
           </button>
           <div className="min-w-0">
             <button
@@ -185,7 +186,7 @@ export default function PostCard({
           />
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setEditMask((v) => !v)} className={`btn-secondary !py-1.5 !text-xs ${editMask ? '!text-brand-600' : ''}`}>
-              <VenetianMask className="h-4 w-4" />
+              <MaskIcon className="h-5 w-5" />
               {editMask ? 'Name hidden' : 'Show my name'}
             </button>
             <select value={editVisibility} onChange={(e) => setEditVisibility(e.target.value)} className="btn-secondary !py-1.5 !text-xs">

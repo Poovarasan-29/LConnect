@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link2, Pencil, Reply, Trash2, VenetianMask } from 'lucide-react';
+import { Link2, Pencil, Reply, Trash2 } from 'lucide-react';
 import api from '../../services/api.js';
-import { ANONYMOUS_AVATAR } from '../../constants/assets.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { formatDate } from '../../utils/format.js';
 import LoadingButton from '../common/LoadingButton.jsx';
+import MaskIcon from '../common/MaskIcon.jsx';
 import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import ExpandableText from '../common/ExpandableText.jsx';
 import ProfilePopover from '../user/ProfilePopover.jsx';
@@ -11,6 +12,7 @@ import ProfilePopover from '../user/ProfilePopover.jsx';
 const MAX = 1200;
 
 function CommentComposer({ postId, parentId = null, placeholder, autoFocus = false, onAdded, onCancel }) {
+  const { user } = useAuth();
   const [content, setContent] = useState('');
   const [masked, setMasked] = useState(false);
   const [focused, setFocused] = useState(autoFocus);
@@ -51,8 +53,28 @@ function CommentComposer({ postId, parentId = null, placeholder, autoFocus = fal
 
   return (
     <form onSubmit={submit} className="space-y-1.5">
-      <div className="flex items-start gap-2">
-        <div className="relative flex-1">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          {masked ? (
+            <MaskIcon className="h-8 w-8" title="Anonymous profile" />
+          ) : (
+            <img src={user?.avatar || '/avatars/avatar-1.svg'} alt="Your profile" className="h-8 w-8 rounded-full" />
+          )}
+          {showTools && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setMasked((v) => !v)}
+              title={masked ? 'Your name is hidden' : 'Comment with your name hidden'}
+              aria-label={masked ? 'Comment anonymously: on' : 'Comment anonymously: off'}
+              aria-pressed={masked}
+              className={`rounded-full p-0.5 transition hover:ring-2 hover:ring-slate-200 ${masked ? 'bg-brand-100 ring-2 ring-brand-500' : 'opacity-60'}`}
+            >
+              <MaskIcon className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
           <textarea
             ref={inputRef}
             rows={showTools ? 2 : 1}
@@ -62,22 +84,10 @@ function CommentComposer({ postId, parentId = null, placeholder, autoFocus = fal
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder={placeholder}
-            className="input-field resize-none !py-2 pr-10 text-xs"
+            className="input-field resize-none !py-2 text-xs"
           />
-          {showTools && (
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setMasked((v) => !v)}
-              title={masked ? 'Your name is hidden' : 'Hide my name'}
-              aria-pressed={masked}
-              className={`absolute right-2 top-2 rounded-lg p-1 transition hover:bg-slate-100 ${masked ? 'text-brand-600' : 'text-slate-400'}`}
-            >
-              <VenetianMask className="h-4 w-4" />
-            </button>
-          )}
         </div>
-        <LoadingButton type="submit" disabled={!content.trim()} loading={submitting} loadingText="..." className="btn-primary !py-2 !text-xs">
+        <LoadingButton type="submit" disabled={!content.trim()} loading={submitting} loadingText="..." className="btn-primary shrink-0 !px-3 !py-2 !text-xs">
           {parentId ? 'Reply' : 'Post'}
         </LoadingButton>
       </div>
@@ -193,7 +203,7 @@ export default function CommentsSection({ postId, onCountChange, highlightCommen
     const canOpenCard = !comment.isAnonymous && comment.author?.id;
 
     return (
-      <li key={comment.id} className={depth ? 'ml-4 border-l-2 border-slate-200 pl-3 sm:ml-6' : ''}>
+      <li key={comment.id} className={depth ? 'ml-2 min-w-0 border-l-2 border-slate-200 pl-2 sm:ml-6 sm:pl-3' : 'min-w-0'}>
         <div
           id={`comment-${comment.id}`}
           className={`group rounded-xl p-3 transition ${highlightCommentId === comment.id ? 'bg-brand-50 ring-1 ring-brand-200' : 'bg-slate-50'}`}
@@ -201,7 +211,11 @@ export default function CommentsSection({ postId, onCountChange, highlightCommen
           <div className="flex items-start justify-between gap-2">
             <div className="relative flex min-w-0 items-center gap-2">
               <button type="button" disabled={!canOpenCard} onClick={() => setPreviewId(previewId === comment.id ? '' : comment.id)}>
-                <img src={comment.isAnonymous ? ANONYMOUS_AVATAR : comment.author?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-7 w-7 rounded-full" />
+                {comment.isAnonymous ? (
+                  <MaskIcon className="h-7 w-7" title="Anonymous profile" />
+                ) : (
+                  <img src={comment.author?.avatar || '/avatars/avatar-1.svg'} alt="" className="h-7 w-7 rounded-full" />
+                )}
               </button>
               <div className="min-w-0">
                 <button

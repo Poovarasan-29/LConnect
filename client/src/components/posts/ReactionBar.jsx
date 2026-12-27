@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Share2, ThumbsUp, VenetianMask } from 'lucide-react';
+import { MessageSquare, Share2, ThumbsUp } from 'lucide-react';
 import { REACTIONS, reactionEmoji } from '../../constants/reactions.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import MaskIcon from '../common/MaskIcon.jsx';
 
 export default function ReactionBar({
   summary = {},
@@ -13,6 +15,7 @@ export default function ReactionBar({
   onOpenReactors,
   onShare,
 }) {
+  const { user } = useAuth();
   const [hover, setHover] = useState(false);
   const [pending, setPending] = useState([]);
   const closeTimer = useRef(null);
@@ -52,21 +55,40 @@ export default function ReactionBar({
       <div className="flex items-center gap-1">
         <div className="relative" onMouseEnter={open} onMouseLeave={close} onFocus={open} onBlur={close}>
           {hover && (
-            <div className="absolute bottom-full left-0 z-30 mb-1.5 flex gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-1 shadow-lg">
-              {REACTIONS.map(({ id, emoji, label }) => (
+            <div className="absolute bottom-full left-0 z-30 mb-1.5 flex items-center gap-1.5">
+              <div className="flex shrink-0 flex-col items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1 py-1 shadow-lg">
+                {masked ? (
+                  <MaskIcon className="h-6 w-6" title="Anonymous reaction profile" />
+                ) : (
+                  <img src={user?.avatar || '/avatars/avatar-1.svg'} alt="Your profile" className="h-6 w-6 rounded-full" />
+                )}
                 <button
-                  key={id}
                   type="button"
-                  title={label}
-                  aria-label={label}
-                  onClick={() => { choose(id); setHover(false); }}
-                  disabled={pending.includes(id)}
-                  className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-base leading-none transition hover:scale-110 disabled:opacity-50 ${viewerReactions.includes(id) ? 'bg-brand-50' : ''}`}
+                  onClick={onToggleMask}
+                  title={masked ? 'Show your profile on reactions' : 'React anonymously'}
+                  aria-label={masked ? 'Anonymous reactions: on' : 'Anonymous reactions: off'}
+                  aria-pressed={masked}
+                  className={`rounded-full p-0.5 transition hover:ring-1 hover:ring-slate-300 ${masked ? 'bg-brand-100 ring-1 ring-brand-500' : 'opacity-60'}`}
                 >
-                  <span>{emoji}</span>
-                  {summary[id] > 0 && <span className="text-[10px] text-slate-500">{summary[id]}</span>}
+                  <MaskIcon className="h-4 w-4" />
                 </button>
-              ))}
+              </div>
+              <div className="flex gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-1 shadow-lg">
+                {REACTIONS.map(({ id, emoji, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    onClick={() => { choose(id); setHover(false); }}
+                    disabled={pending.includes(id)}
+                    className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-base leading-none transition hover:scale-110 disabled:opacity-50 ${viewerReactions.includes(id) ? 'bg-brand-50' : ''}`}
+                  >
+                    <span>{emoji}</span>
+                    {summary[id] > 0 && <span className="text-[10px] text-slate-500">{summary[id]}</span>}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -99,15 +121,7 @@ export default function ReactionBar({
           <span className="hidden sm:inline">Share</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleMask}
-          title={masked ? 'Your reactions stay hidden' : 'Hide your name when you react'}
-          aria-pressed={masked}
-          className={`ml-auto inline-flex items-center rounded-lg px-2 py-1.5 transition hover:bg-slate-100 ${masked ? 'text-brand-600' : 'text-slate-400'}`}
-        >
-          <VenetianMask className="h-4 w-4" />
-        </button>
+
       </div>
     </div>
   );
